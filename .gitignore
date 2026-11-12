@@ -30,3 +30,17 @@ dist-ssr
 .env
 .vite
 base44/.app.jsonc
+
+# Private signing keys - NEVER upload
+private-keys/
+
+# Rust build output
+src-tauri/target/
+
+# Local backups
+*.backup
+*.auth-backup
+*.bak
+
+# Accidental duplicate source
+src-tauri/src/main.rI

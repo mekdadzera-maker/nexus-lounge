@@ -10,7 +10,7 @@ import GoogleIcon from "@/components/GoogleIcon";
 import { useAuth } from "@/lib/AuthContext";
 
 export default function Login() {
-  const { signIn, signInWithGoogle } = useAuth();
+  const { signIn, signInOffline,  signInWithGoogle } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -26,6 +26,19 @@ export default function Login() {
       navigate("/");
     } catch (err) {
       setError(err.message || "Invalid email or password");
+    } finally {
+      setLoading(false);
+    }
+  };
+  const handleOfflineLogin = async () => {
+    setError("");
+    setLoading(true);
+
+    try {
+      await signInOffline(email, password);
+      navigate("/");
+    } catch (err) {
+      setError(err.message || "Offline login failed");
     } finally {
       setLoading(false);
     }
@@ -127,6 +140,15 @@ export default function Login() {
           )}
         </Button>
       </form>
-    </AuthLayout>
+ <Button
+        type="button"
+        variant="outline"
+        className="w-full h-12 font-medium mt-3"
+        disabled={loading || !email || !password}
+        onClick={handleOfflineLogin}
+      >
+        Login Offline
+      </Button>
+   </AuthLayout>
   );
 }
