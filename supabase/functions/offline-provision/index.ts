@@ -89,14 +89,29 @@ Deno.serve(async (req) => {
       );
     }
 
+    const body = await req.json();
+    const passwordHash = body?.password_hash;
+
+    if (
+      typeof passwordHash !== "string" ||
+      !passwordHash.startsWith("$argon2id$") ||
+      passwordHash.length > 512
+    ) {
+      return Response.json(
+        { error: "Invalid offline password hash" },
+        { status: 400, headers: corsHeaders },
+      );
+    }
+
     const now = Math.floor(Date.now() / 1000);
     const claims = {
       version: 1,
       sub: user.id,
       email: profile.email ?? user.email,
       role,
+      password_hash: passwordHash,
       iat: now,
-      exp: now + 7 * 24 * 60 * 60,
+      exp: 0,
     };
 
     const payload = new TextEncoder().encode(JSON.stringify(claims));

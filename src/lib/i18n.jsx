@@ -167,7 +167,7 @@ export const LANGS = [
   { code: "ar", label: "AR", dir: "rtl" },
 ];
 
-const LanguageContext = createContext({ lang: "en", setLang: () => {}, dir: "ltr", t: (k) => k });
+const LanguageContext = createContext({ lang: "en", setLang: (lang) => {}, dir: "ltr", t: (k, vars = {}) => k });
 
 export function LanguageProvider({ children }) {
   const [lang, setLang] = useState(() => localStorage.getItem("nx_lang") || "en");

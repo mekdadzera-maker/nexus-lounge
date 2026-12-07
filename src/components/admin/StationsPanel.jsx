@@ -1,6 +1,12 @@
 import React, { useState, useEffect } from "react";
 import { Monitor, Plus, Pencil, Trash2, X, Loader2 } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient";
+import {
+  getLocalStations,
+  createLocalStation,
+  updateLocalStation,
+  deleteLocalStation,
+  pushToCloud,
+} from "@/lib/localSync";
 import { useLang } from "@/lib/i18n";
 import { lbl } from "@/lib/adminI18n";
 import { localizedName } from "@/lib/stationI18n";
@@ -27,9 +33,15 @@ export default function StationsPanel() {
 
   const load = async (opts = {}) => {
     if (!opts.silent) setLoading(true);
-    const { data } = await supabase.from("stations").select("*").order("id");
-    setStations(data || []);
-    if (!opts.silent) setLoading(false);
+
+    try {
+      setStations(await getLocalStations());
+    } catch (error) {
+      console.error("Stations load failed:", error);
+      setStations([]);
+    } finally {
+      if (!opts.silent) setLoading(false);
+    }
   };
   useEffect(() => { load(); }, []);
 
@@ -73,8 +85,8 @@ export default function StationsPanel() {
                 <button onClick={() => setEditing({ ...s })} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/5 py-2 text-xs font-medium text-white/70 hover:bg-white/10">
                   <Pencil className="h-3.5 w-3.5" /> {t("adm.edit")}
                 </button>
-                <button
-                  onClick={async () => { if (window.confirm(t("adm.st.confirmDelete"))) { await supabase.from("stations").delete().eq("id", s.id); load(); } }}
+               <button
+onClick={async () => {if (window.confirm(t("adm.st.confirmDelete"))) {await deleteLocalStation(s.id); await load();} }}
                   className="inline-flex items-center justify-center rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-300 hover:bg-red-500/20"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -99,16 +111,27 @@ function StationModal({ data, onClose, onSaved }) {
   const input = "w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white outline-none";
 
   const save = async () => {
-    if (!form.id.trim() || !form.name.trim()) return;
+    if (!form.id.trim() || !form.name.trim() || saving) return;
+
     setSaving(true);
     try {
-      const payload = { name: form.name, category: form.category, level: form.level, description: form.description, status: form.status };
+      const payload = {
+        ...form,
+        id: form.id.trim(),
+        name: form.name.trim(),
+      };
+
       if (isNew) {
-        await supabase.from("stations").insert({ id: form.id.trim(), ...payload });
+        await createLocalStation(payload);
       } else {
-        await supabase.from("stations").update(payload).eq("id", form.id);
+        await updateLocalStation(payload);
       }
+
       onSaved();
+      pushToCloud().catch(console.error);
+    } catch (error) {
+      console.error("Station save failed:", error);
+      alert("Could not save station.");
     } finally {
       setSaving(false);
     }
@@ -137,7 +160,7 @@ function StationModal({ data, onClose, onSaved }) {
   );
 }
 
-function FormField({ label, children, className }) {
+function FormField({ label, children, className = "" }) {
   return <div className={className}><label className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-white/40">{label}</label>{children}</div>;
 }
 function Select({ value, opts, onChange, input, prefix }) {

@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { invoke } from "@tauri-apps/api/core";
 import { getOfflineCredential } from "@/lib/offlineAuth";
 
-const AuthContext = createContext();
+const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
@@ -71,6 +71,61 @@ export const AuthProvider = ({ children }) => {
 
     return offlineUser;
   };
+  const switchToOffline = async (password) => {
+    if (!user?.email) {
+      throw new Error("No active account is available.");
+    }
+
+    const signed = await getOfflineCredential(user.email);
+
+    if (!signed) {
+      throw new Error("No offline account found for this email.");
+    }
+
+    const identity = await invoke("verify_offline_login", {
+      signed,
+      password,
+    });
+
+    const { data: { session }, error } = await supabase.auth.getSession();
+
+    if (error) throw error;
+
+    if (session && session.user.id !== identity.user_id) {
+      throw new Error("The saved cloud session belongs to a different account. Sign in online with the matching account first.");
+    }
+
+    const offlineUser = {
+      id: identity.user_id,
+      email: identity.email,
+      role: identity.role,
+      offline: true,
+    };
+
+    setUser(offlineUser);
+    setIsAuthenticated(true);
+
+    return offlineUser;
+  };
+
+  const switchToOnline = async () => {
+    const { data: { session }, error } = await supabase.auth.getSession();
+
+    if (error) throw error;
+
+    if (!session) {
+      throw new Error("No active cloud session. Please sign in online again.");
+    }
+
+    if (user?.id && user.id !== session.user.id) {
+      throw new Error("The cloud session belongs to a different account.");
+    }
+
+    await loadProfile(session.user);
+
+    return session.user;
+  };
+
   const signIn = async (email, password) => {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
@@ -98,6 +153,8 @@ export const AuthProvider = ({ children }) => {
       signUp,
       signIn,
       signInOffline,
+      switchToOffline,
+      switchToOnline,
       signInWithGoogle,
       logout,
     }}>

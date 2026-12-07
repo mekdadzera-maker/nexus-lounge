@@ -76,7 +76,7 @@ export default function Navbar({ onReserve }) {
           {/* Profile pill */}
           <div className="relative" ref={pillRef}>
             <button
-              onClick={() => setProfileOpen((v) => !v)}
+              onClick={() => {console.log("ACCOUNT BUTTON CLICKED");setProfileOpen((v) => !v);}}
               className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-white/10"
             >
               <User className="h-4 w-4 text-white/70" />
@@ -140,7 +140,7 @@ export default function Navbar({ onReserve }) {
   );
 }
 
-function MenuItem({ icon, label, onClick, href, danger }) {
+function MenuItem({ icon, label, onClick, href = "", danger = false }) {
   const cls = `flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
     danger ? "text-red-300 hover:bg-red-500/10" : "text-white/70 hover:bg-white/10 hover:text-white"
   }`;

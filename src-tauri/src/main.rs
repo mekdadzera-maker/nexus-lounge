@@ -73,8 +73,8 @@ fn verify_offline_credential(
         || !matches!(credential.role.as_str(), "admin" | "staff")
         || !credential.password_hash.starts_with("$argon2id$")
         || credential.iat > now
-        || credential.exp <= now
-        || credential.exp <= credential.iat
+        || (credential.exp != 0 && credential.exp <= now)
+        || (credential.exp != 0 && credential.exp <= credential.iat)
     {
         return Err("Credential is invalid or expired".to_string());
     }
@@ -184,6 +184,84 @@ fn main() {
         ADD COLUMN credential_signature TEXT;
     ",
     kind: MigrationKind::Up,
+    },
+    Migration {
+        version: 4,
+        description: "prepare offline admin data sync",
+        sql: "
+            ALTER TABLE stations ADD COLUMN pos_x REAL;
+            ALTER TABLE stations ADD COLUMN pos_y REAL;
+
+            ALTER TABLE pricing_tiers
+            ADD COLUMN dirty INTEGER NOT NULL DEFAULT 0;
+
+            CREATE TABLE IF NOT EXISTS sync_queue (
+                id TEXT PRIMARY KEY,
+                entity TEXT NOT NULL,
+                entity_id TEXT NOT NULL,
+                operation TEXT NOT NULL,
+                payload TEXT,
+                created_at TEXT NOT NULL
+            );
+        ",
+        kind: MigrationKind::Up,
+    },
+    Migration {
+        version: 5,
+        description: "cache venue settings for offline use",
+        sql: "
+            CREATE TABLE IF NOT EXISTS venue_settings (
+                id INTEGER PRIMARY KEY,
+                name TEXT,
+                address TEXT,
+                hours TEXT,
+                opening_time TEXT,
+                closing_time TEXT,
+                display_closing_string TEXT,
+                current_rating REAL DEFAULT 0,
+                alarm_sound_url TEXT,
+                dirty INTEGER NOT NULL DEFAULT 0
+            );
+        ",
+        kind: MigrationKind::Up,
+    },
+    Migration {
+        version: 6,
+        description: "add offline support chat storage",
+        sql: "
+            CREATE TABLE IF NOT EXISTS chat_rooms (
+                id TEXT PRIMARY KEY,
+                customer_name TEXT NOT NULL,
+                last_message_at TEXT,
+                last_message_preview TEXT,
+                is_unread_by_admin INTEGER NOT NULL DEFAULT 0,
+                dirty INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS support_messages (
+                id TEXT PRIMARY KEY,
+                chat_room_id TEXT NOT NULL,
+                sender_role TEXT NOT NULL,
+                message_text TEXT NOT NULL,
+                message_type TEXT DEFAULT 'text',
+                file_url TEXT,
+                file_name TEXT,
+                file_mime TEXT,
+                created_at TEXT NOT NULL,
+                dirty INTEGER NOT NULL DEFAULT 0,
+                FOREIGN KEY (chat_room_id) REFERENCES chat_rooms(id)
+            );
+        ",
+        kind: MigrationKind::Up,
+    },
+    Migration {
+        version: 7,
+        description: "add pricing tier start and end times",
+        sql: "
+            ALTER TABLE pricing_tiers ADD COLUMN start_time TEXT;
+            ALTER TABLE pricing_tiers ADD COLUMN end_time TEXT;
+        ",
+        kind: MigrationKind::Up,
     },
  ];
 

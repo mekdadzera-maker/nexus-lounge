@@ -1,4 +1,10 @@
 import { supabase } from "@/lib/supabaseClient";
+import { isTauri } from "@tauri-apps/api/core";
+import {
+  getLocalStations,
+  getLocalVenueSettings,
+  getLocalPricingTiers,
+} from "@/lib/localSync";
 
 import React, {useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
@@ -55,15 +61,37 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    supabase.from("stations").select("*")
-      .then(({ data }) => setStations(data || []))
-      .finally(() => setLoading(false));
+    const loadHomeData = async () => {
+      try {
+          if (isTauri()) {
+          const [localStations, localSettings, localTiers] = await Promise.all([
+            getLocalStations(),
+            getLocalVenueSettings(),
+            getLocalPricingTiers(),
+          ]);
 
-    supabase.from("venue_settings").select("*")
-      .then(({ data }) => setSettings(data?.[0] || null));
+            setStations(localStations || []);
+          setSettings(localSettings || null);
+          setTiers(localTiers || []);
+        } else {
+          const [stationsResult, settingsResult, tiersResult] = await Promise.all([
+            supabase.from("stations").select("*"),
+            supabase.from("venue_settings").select("*"),
+            supabase.from("pricing_tiers").select("*"),
+          ]);
 
-    supabase.from("pricing_tiers").select("*")
-      .then(({ data }) => setTiers(data || []));
+          setStations(stationsResult.data || []);
+          setSettings(settingsResult.data?.[0] || null);
+          setTiers(tiersResult.data || []);
+        }
+      } catch (error) {
+        console.error("Home data loading failed:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadHomeData();
   }, []);
 
   const handleBook = (station) => {

@@ -18,13 +18,42 @@ import StationsPanel from "@/components/admin/StationsPanel";
 const STAFF_ROLES = ["Admin", "admin", "Staff", "staff"];
 
 export default function AdminDashboard() {
-  const { user } = useAuth();
+  const { user, switchToOffline, switchToOnline } = useAuth();
   const { t } = useLang();
   const [tab, setTab] = useState("bookings");
   const [offlinePassword, setOfflinePassword] = useState("");
   const [offlineLoading, setOfflineLoading] = useState(false);
   const [offlineMessage, setOfflineMessage] = useState("");
   const allowed = user?.role && STAFF_ROLES.includes(user.role);
+  const handleSwitchToOffline = async () => {
+    setOfflineMessage("");
+    setOfflineLoading(true);
+
+    try {
+      await switchToOffline(offlinePassword);
+      setOfflineMessage("Switched to Offline Mode. Your cloud session is preserved.");
+      setOfflinePassword("");
+    } catch (error) {
+      setOfflineMessage(error.message || "Could not switch to Offline Mode.");
+    } finally {
+      setOfflineLoading(false);
+    }
+  };
+
+  const handleSwitchToOnline = async () => {
+    setOfflineMessage("");
+    setOfflineLoading(true);
+
+    try {
+      await switchToOnline();
+      setOfflineMessage("Switched to Online Mode. Cloud sync is available.");
+    } catch (error) {
+      setOfflineMessage(error.message || "Could not switch to Online Mode.");
+    } finally {
+      setOfflineLoading(false);
+    }
+  };
+
   const handleEnableOffline = async (e) => {
   e.preventDefault();
   setOfflineMessage("");
@@ -148,6 +177,24 @@ export default function AdminDashboard() {
         {offlineLoading ? "Enabling..." : "Enable Offline Access"}
       </button>
     </form>
+
+    <button
+      type="button"
+      onClick={handleSwitchToOffline}
+      disabled={offlineLoading || offlinePassword.length < 8 || user?.offline}
+      className="mt-3 w-full rounded-xl border border-blue-400/40 bg-blue-500/10 px-5 py-3 font-semibold text-blue-300 hover:bg-blue-500/20 disabled:opacity-50"
+    >
+      {user?.offline ? "Already in Offline Mode" : "Switch to Offline Mode"}
+    </button>
+
+    <button
+      type="button"
+      onClick={handleSwitchToOnline}
+      disabled={offlineLoading || !user?.offline}
+      className="mt-3 w-full rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-5 py-3 font-semibold text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50"
+    >
+      {user?.offline ? "Switch to Online Mode" : "Already in Online Mode"}
+    </button>
 
     {offlineMessage && (
       <p className="mt-4 text-sm text-white/80" role="status">

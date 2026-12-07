@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { Clock, Save, Loader2, Check } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient";
+import {
+  getLocalVenueSettings,
+  updateLocalVenueSettings,
+} from "@/lib/localSync";
 import { useLang } from "@/lib/i18n";
 
 const inputCls = "w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white outline-none focus:border-blue-500 [color-scheme:dark]";
@@ -13,33 +16,36 @@ export default function OperatingHoursPanel() {
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    supabase.from("venue_settings").select("*").limit(1).single().then(({ data }) => {
-      setSettings(data);
-      setForm(data ? { ...data } : null);
-    });
+    getLocalVenueSettings()
+      .then((data) => {
+        setSettings(data);
+        setForm(data ? { ...data } : null);
+      })
+      .catch((error) => {
+        console.error("Local venue settings load failed:", error);
+        setSettings(null);
+        setForm(null);
+      });
   }, []);
 
   const save = async () => {
-    if (!settings) return;
+    if (!settings || !form || saving) return;
+
     setSaving(true);
     setSaved(false);
+
     try {
-      const { data, error } = await supabase
-        .from("venue_settings")
-        .update({
-          opening_time: form.opening_time,
-          closing_time: form.closing_time,
-          display_closing_string: form.display_closing_string,
-          current_rating: Number(form.current_rating) || 0,
-        })
-        .eq("id", settings.id)
-        .select()
-        .single();
-      if (!error) {
-        setSettings(data);
-        setSaved(true);
-        setTimeout(() => setSaved(false), 2000);
-      }
+      await updateLocalVenueSettings({
+        ...form,
+        id: settings.id,
+      });
+
+      setSettings({ ...form });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch (error) {
+      console.error("Local venue settings save failed:", error);
+      alert("Could not save settings locally.");
     } finally {
       setSaving(false);
     }

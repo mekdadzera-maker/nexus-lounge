@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
+import Database from "@tauri-apps/plugin-sql";
 import { Calendar, Clock, User, Phone, CheckCircle2, Loader2 } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient";
+import { pushToCloud } from "@/lib/localSync";
 import { useLang } from "@/lib/i18n";
 
 export default function BookingsPanel() {
@@ -10,13 +11,29 @@ export default function BookingsPanel() {
   const [updatingId, setUpdatingId] = useState(null);
 
   const fetchBookings = async () => {
-    setLoading(true);
-    const { data, error } = await supabase
-      .from("bookings")
-      .select("*, stations(name)")
-      .order("created_at", { ascending: false });
-    if (!error) setBookings(data || []);
-    setLoading(false);
+    try {
+      const db = await Database.load("sqlite:lounge-local.db");
+      const [rows, stations] = await Promise.all([
+        db.select("SELECT * FROM bookings ORDER BY created_at DESC"),
+        db.select("SELECT id, name FROM stations"),
+      ]);
+
+      const stationMap = Object.fromEntries(
+        stations.map((s) => [s.id, s.name])
+      );
+
+      setBookings(
+        rows.map((b) => ({
+          ...b,
+          stations: { name: stationMap[b.station_id] || b.station_id },
+        }))
+      );
+    } catch (error) {
+      console.error("Local bookings load failed:", error);
+      setBookings([]);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -25,9 +42,20 @@ export default function BookingsPanel() {
 
   const markDone = async (id) => {
     setUpdatingId(id);
-    await supabase.from("bookings").update({ status: "Completed" }).eq("id", id);
-    await fetchBookings();
-    setUpdatingId(null);
+    try {
+      const db = await Database.load("sqlite:lounge-local.db");
+      await db.execute(
+        "UPDATE bookings SET status = ?, dirty = 1 WHERE id = ?",
+        ["Completed", String(id)]
+      );
+      await fetchBookings();
+      pushToCloud().catch(console.error);
+    } catch (error) {
+      console.error("Booking update failed:", error);
+      alert("Could not update booking.");
+    } finally {
+      setUpdatingId(null);
+    }
   };
 
   if (loading) {
@@ -64,6 +92,7 @@ export default function BookingsPanel() {
                 </span>
               )}
             </div>
+
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-white/60">
               <span className="flex items-center gap-1.5">
                 <User className="h-3.5 w-3.5" /> {b.full_name}
@@ -78,8 +107,12 @@ export default function BookingsPanel() {
                 <Clock className="h-3.5 w-3.5" /> {b.start_time}
               </span>
             </div>
+
             <div className="text-sm text-white/50">
-              {b.mode} · {t("adm.bk.qty")} {b.quantity} · <span className="font-semibold text-white">{b.total_due} DA</span>
+              {b.mode}  {t("adm.bk.qty")} {b.quantity} {" "}
+              <span className="font-semibold text-white">
+                {b.total_due} DA
+              </span>
             </div>
           </div>
 

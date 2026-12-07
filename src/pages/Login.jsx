@@ -38,7 +38,8 @@ export default function Login() {
       await signInOffline(email, password);
       navigate("/");
     } catch (err) {
-      setError(err.message || "Offline login failed");
+      console.error("Offline login error:", err);
+      setError(typeof err === "string" ? err : err?.message || JSON.stringify(err));
     } finally {
       setLoading(false);
     }

@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Bell, Play, Upload, Save, Loader2, Check } from "lucide-react";
 import { playAlarm } from "@/lib/alarm";
+import {
+  getLocalVenueSettings,
+  updateLocalVenueSettings,
+} from "@/lib/localSync";
 import { supabase } from "@/lib/supabaseClient";
 import { useLang } from "@/lib/i18n";
 
@@ -21,10 +25,15 @@ export default function AlarmPanel() {
   const fileRef = useRef(null);
 
   useEffect(() => {
-    supabase.from("venue_settings").select("*").limit(1).single().then(({ data }) => {
-      setSettings(data);
-      setSelected(data?.alarm_sound_url || "chime");
-    });
+    getLocalVenueSettings()
+      .then((data) => {
+        setSettings(data);
+        setSelected(data?.alarm_sound_url || "chime");
+      })
+      .catch((error) => {
+        console.error("Alarm settings load failed:", error);
+        setSettings(null);
+      });
   }, []);
 
   const preview = (url) => playAlarm(url);
@@ -47,13 +56,22 @@ export default function AlarmPanel() {
 
   const save = async () => {
     if (!settings) return;
+
     setSaving(true);
     setSaved(false);
+
     try {
-      await supabase.from("venue_settings").update({ alarm_sound_url: selected }).eq("id", settings.id);
+      await updateLocalVenueSettings({
+        ...settings,
+        alarm_sound_url: selected,
+      });
+
       setSettings({ ...settings, alarm_sound_url: selected });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
+    } catch (error) {
+      console.error("Alarm settings save failed:", error);
+      alert("Could not save alarm settings.");
     } finally {
       setSaving(false);
     }

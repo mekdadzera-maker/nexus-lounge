@@ -41,34 +41,30 @@ export default function SchedulerPanel() {
 
   const load = async () => {
     setLoading(true);
+
     try {
-      const [{ data: st, error: stErr }, { data: bk, error: bkErr }, { data: tr, error: trErr }] = await Promise.all([
-        supabase.from("stations").select("*"),
-        supabase.from("bookings").select("*").eq("booking_date", date),
-        supabase.from("pricing_tiers").select("*"),
+      try {
+        await pullFromCloud();
+        setOffline(false);
+      } catch {
+        setOffline(true);
+      }
+
+      const [st, bk, tr] = await Promise.all([
+        getLocalStations(),
+        getLocalBookingsByDate(date),
+        getLocalPricingTiers(),
       ]);
-      if (stErr || bkErr || trErr) throw stErr || bkErr || trErr;
+
       setStations(st || []);
       setBookings(bk || []);
       setTiers(tr || []);
-      setOffline(false);
-      pullFromCloud().catch(() => {}); // keep the local cache fresh in the background
-    } catch (e) {
-      // No internet (or Supabase unreachable) — fall back to the local cache
-      try {
-        const [st, bk, tr] = await Promise.all([
-          getLocalStations(),
-          getLocalBookingsByDate(date),
-          getLocalPricingTiers(),
-        ]);
-        setStations(st || []);
-        setBookings(bk || []);
-        setTiers(tr || []);
-        setOffline(true);
-      } catch (localErr) {
-        setStations([]); setBookings([]); setTiers([]);
-        setOffline(true);
-      }
+    } catch (error) {
+      console.error("Scheduler load error:", error);
+      setStations([]);
+      setBookings([]);
+      setTiers([]);
+      setOffline(true);
     } finally {
       setLoading(false);
     }
@@ -149,17 +145,10 @@ export default function SchedulerPanel() {
           stationName={stationName(clearBk.station_id)}
           onClose={() => setClearBk(null)}
           onClear={async () => {
-            try {
-              const { error: delErr } = await supabase.from("bookings").delete().eq("id", clearBk.id);
-              const { error: stErr } = await supabase.from("stations").update({ status: "Available" }).eq("id", clearBk.station_id);
-              if (delErr || stErr) throw delErr || stErr;
-            } catch (e) {
-              // No internet — clear locally, sync will push the delete once back online
-              await deleteLocalBooking(clearBk.id);
-              await updateLocalStationStatus(clearBk.station_id, "Available");
-            }
+            await deleteLocalBooking(clearBk.id);
+            await updateLocalStationStatus(clearBk.station_id, "Available");
             setClearBk(null);
-            load();
+            await load();
           }}
         />
       )}
@@ -177,32 +166,34 @@ function WalkinModal({ data, tiers, date, onClose, onCreated }) {
   const tier = tiers.find((x) => x.id === tierId);
 
   const create = async () => {
-    if (!name.trim() || !tier) return;
+    if (!name.trim() || !tier || saving) return;
+
     setSaving(true);
-    const bookingData = {
-      station_id: data.station.id,
-      full_name: name.trim(),
-      contact_method: "Phone",
-      contact_value: "",
-      booking_date: date,
-      start_time: time,
-      end_time: computeEndTime(time, tier.duration_minutes, qty),
-      mode: tier.label,
-      quantity: qty,
-      total_due: (tier.price || 0) * qty,
-      status: "Pending",
-    };
+
     try {
-      const { error: insErr } = await supabase.from("bookings").insert(bookingData);
-      const { error: stErr } = await supabase.from("stations").update({ status: "Occupied" }).eq("id", data.station.id);
-      if (insErr || stErr) throw insErr || stErr;
-    } catch (e) {
-      // No internet — save locally, it'll sync up once back online
+      const bookingData = {
+        station_id: data.station.id,
+        full_name: name.trim(),
+        contact_method: "Phone",
+        contact_value: "",
+        booking_date: date,
+        start_time: time,
+        end_time: computeEndTime(time, tier.duration_minutes, qty),
+        mode: tier.label,
+        quantity: qty,
+        total_due: (tier.price || 0) * qty,
+        status: "Pending",
+      };
+
       await createLocalBooking(bookingData);
       await updateLocalStationStatus(data.station.id, "Occupied");
+      onCreated();
+    } catch (error) {
+      console.error("Walk-in creation failed:", error);
+      alert("Could not save the walk-in.");
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
-    onCreated();
   };
 
   return (

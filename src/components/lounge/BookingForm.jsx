@@ -5,6 +5,8 @@ import { generateReservationCode, computeEndTime } from "@/lib/pricing";
 import { isWithinOpenHours } from "@/lib/venue";
 import { useLang } from "@/lib/i18n";
 import { supabase } from "@/lib/supabaseClient";
+import { isTauri } from "@tauri-apps/api/core";
+import { createLocalBooking } from "@/lib/localSync";
 
 export default function BookingForm({ station, tiers, settings, user, onClose, onConfirmed }) {
   const { t } = useLang();
@@ -72,28 +74,37 @@ export default function BookingForm({ station, tiers, settings, user, onClose, o
     setSubmitting(true);
     try {
       const code = generateReservationCode();
-      const { data, error: insertError } = await supabase
-        .from("bookings")
-        .insert({
-          station_id: station.id,
-          user_id: user?.id || null,
-          full_name: name.trim(),
-          contact_method: contactMethod,
-          contact_value: contactValue.trim(),
-          booking_date: date,
-          start_time: startTime,
-          end_time: computeEndTime(startTime, selectedTier.duration_minutes, quantity),
-          mode: selectedTier.label,
-          quantity: quantity,
-          total_due: total,
-          reservation_code: code,
-       })
-        .select()
-        .single();
 
-      if (insertError) throw insertError;
+      const booking = {
+        station_id: station.id,
+        user_id: user?.id || null,
+        full_name: name.trim(),
+        contact_method: contactMethod,
+        contact_value: contactValue.trim(),
+        booking_date: date,
+        start_time: startTime,
+        end_time: computeEndTime(startTime, selectedTier.duration_minutes, quantity),
+        mode: selectedTier.label,
+        quantity,
+        total_due: total,
+        status: "Pending",
+        reservation_code: code,
+      };
 
-      onConfirmed({ ...data, station, reservation_code: code });
+      if (isTauri()) {
+        const localId = await createLocalBooking(booking);
+        onConfirmed({ ...booking, id: localId, station, reservation_code: code });
+      } else {
+        const { data, error: insertError } = await supabase
+          .from("bookings")
+          .insert(booking)
+          .select()
+          .single();
+
+        if (insertError) throw insertError;
+
+        onConfirmed({ ...data, station, reservation_code: code });
+      }
     } catch (err) {
       console.error(err);
       setError(t("bk.error") || "Something went wrong. Please try again.");

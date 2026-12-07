@@ -90,7 +90,7 @@ export default function MyBookings() {
   );
 }
 
-function Group({ title, items, t, muted }) {
+function Group({ title, items, t, muted = false }) {
   if (!items.length) return null;
   return (
     <div>
@@ -130,7 +130,7 @@ function Group({ title, items, t, muted }) {
   );
 }
 
-function Info({ icon, label, value, mono }) {
+function Info({ icon, label, value, mono = false }) {
   return (
     <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2">
       <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-white/40">{icon} {label}</p>

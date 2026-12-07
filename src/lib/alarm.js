@@ -16,7 +16,7 @@ export function playAlarm(url) {
 
 function playPresetTone(id) {
   try {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const Ctx = window.AudioContext || /** @type {Window & { webkitAudioContext?: typeof AudioContext }} */ (window).webkitAudioContext;
     if (!Ctx) return;
     const ctx = new Ctx();
     if (ctx.state === "suspended") ctx.resume().catch(() => {});

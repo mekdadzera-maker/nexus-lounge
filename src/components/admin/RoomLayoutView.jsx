@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Pencil, Check, DoorOpen } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient";
+import {
+  getLocalBookingsByDate,
+  updateLocalStation,
+} from "@/lib/localSync";
 import { getCategory } from "@/lib/pricing";
 import { useLang } from "@/lib/i18n";
 import { localizedName } from "@/lib/stationI18n";
@@ -60,14 +63,24 @@ export default function RoomLayoutView({ stations, onEdit, onMoved }) {
   const dismiss = (id) => setDismissed((d) => { const next = [...d, id].slice(-100); try { localStorage.setItem("nexus_glow_dismissed", JSON.stringify(next)); } catch {} return next; });
 
   useEffect(() => {
-    const load = async () => {
+  const load = async () => {
+    try {
       const today = localDateStr();
-      const { data } = await supabase.from("bookings").select("*").in("booking_date", [shiftDate(today, -1), today]).neq("status", "Completed");
-      setBookings(data || []);
-    };
-    load();
-    const id = setInterval(load, 30000);
-    return () => clearInterval(id);
+      const [yesterdayBookings, todayBookings] = await Promise.all([
+        getLocalBookingsByDate(shiftDate(today, -1)),
+        getLocalBookingsByDate(today),
+      ]);
+
+      setBookings(
+        [...(yesterdayBookings || []), ...(todayBookings || [])]
+          .filter((b) => b.status !== "Completed")
+      );
+    } catch (error) {
+      console.error("Room layout bookings load failed:", error);
+      setBookings([]);
+    }
+  };
+     load();
   }, []);
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
 
@@ -109,7 +122,7 @@ export default function RoomLayoutView({ stations, onEdit, onMoved }) {
       const y = Math.max(8, Math.min(92, ((ev.clientY - rect.top) / rect.height) * 100));
       setPositions((p) => ({ ...p, [s.id]: { x, y } }));
       setSavingId(s.id);
-      await supabase.from("stations").update({ pos_x: Math.round(x), pos_y: Math.round(y) }).eq("id", s.id);
+      await updateLocalStation({...s,pos_x: Math.round(x),pos_y: Math.round(y),});
       setSavingId(null);
       onMoved?.();
     };

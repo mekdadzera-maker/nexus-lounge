@@ -33,7 +33,7 @@ export default function SupportHub() {
       .channel("chat_rooms_changes")
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_rooms" }, loadRooms)
       .subscribe();
-    return () => supabase.removeChannel(channel);
+    return () => { void supabase.removeChannel(channel); };
   }, []);
 
   useEffect(() => {
@@ -66,7 +66,7 @@ export default function SupportHub() {
       })
       .subscribe();
 
-    return () => supabase.removeChannel(channel);
+    return () => { void supabase.removeChannel(channel); };
   }, [selected]);
 
   useEffect(() => () => stopRecording(), []);

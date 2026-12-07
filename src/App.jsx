@@ -10,6 +10,7 @@ import SupportChatWidget from '@/components/lounge/SupportChatWidget';
 import AdminDashboard from './pages/AdminDashboard';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import ScrollToTop from './components/ScrollToTop';
+import BackgroundSync from '@/components/BackgroundSync';
 // Add page imports here
 import Home from './pages/Home';
 import MyBookings from './pages/MyBookings';
@@ -44,6 +45,7 @@ const AuthenticatedApp = () => {
   // Render the main app
   return (
     <>
+    <BackgroundSync />
     <Routes>
       {/* Add your page Route elements here */}
       <Route path="/login" element={<Login />} />
@@ -53,8 +55,8 @@ const AuthenticatedApp = () => {
       <Route path="/" element={<Home />} />
       <Route element={<ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />}>
         <Route path="/my-bookings" element={<MyBookings />} />
+        <Route path="/admin/dashboard" element={<AdminDashboard />} />
       </Route>
-      <Route path="/admin/dashboard" element={<AdminDashboard />} />
       <Route path="*" element={<PageNotFound />} />
     </Routes>
     <SupportChatWidget />
