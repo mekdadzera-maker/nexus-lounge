@@ -64,6 +64,12 @@ revoke all privileges on table public.support_messages from anon, authenticated;
 grant select, update on table public.chat_rooms to authenticated;
 grant select, insert on table public.support_messages to authenticated;
 
+-- Remove the older tokenless guest-chat RPCs. They expose room creation,
+-- message reads by room UUID alone, and message sending without a room secret.
+drop function if exists public.create_chat_room(text);
+drop function if exists public.get_chat_messages(uuid);
+drop function if exists public.send_customer_message(uuid, text, text, text, text, text);
+
 drop function if exists public.chat_start(text);
 create function public.chat_start(p_name text)
 returns jsonb
