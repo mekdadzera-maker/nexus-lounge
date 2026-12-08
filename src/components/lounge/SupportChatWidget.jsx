@@ -95,18 +95,27 @@ export default function SupportChatWidget() {
     if (!file || !roomId || !sessionToken) return;
     setUploading(true);
     try {
-      const ext = file.name.split(".").pop() || (kind === "audio" ? "webm" : "bin");
-      const path = `${roomId}/${Date.now()}.${ext}`;
-      const { error: upErr } = await supabase.storage.from("chat-attachments").upload(path, file, { contentType: file.type });
+      if (file.size > 10 * 1024 * 1024) throw new Error("Attachment exceeds 10 MB.");
+      const { data: signed, error: signError } = await supabase.functions.invoke("chat-attachments", {
+        body: {
+          action: "create-upload",
+          room_id: roomId,
+          token: sessionToken,
+          filename: file.name,
+          mime_type: file.type,
+        },
+      });
+      if (signError || !signed?.path || !signed?.token) throw signError || new Error("Unable to authorize upload.");
+      const { error: upErr } = await supabase.storage.from("chat-attachments")
+        .uploadToSignedUrl(signed.path, signed.token, file, { contentType: file.type });
       if (upErr) throw upErr;
-      const { data: pub } = supabase.storage.from("chat-attachments").getPublicUrl(path);
       const caption = kind === "audio" ? "🎤 Voice message" : `📎 ${file.name}`;
       const { error: sendErr } = await supabase.rpc("chat_send", {
         p_room: roomId,
         p_token: sessionToken,
         p_text: caption,
         p_type: kind,
-        p_file_url: pub.publicUrl,
+        p_file_url: signed.path,
         p_file_name: file.name,
         p_file_mime: file.type,
       });
