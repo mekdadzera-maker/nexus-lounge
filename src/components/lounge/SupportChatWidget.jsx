@@ -88,11 +88,16 @@ export default function SupportChatWidget() {
       setMessages([]);
       sigRef.current = "";
       setStarted(true);
-      localStorage.setItem("nexus_chat_room", JSON.stringify({
-        id: data.room_id,
-        token: data.token,
-        name: name.trim(),
-      }));
+      try {
+        localStorage.setItem("nexus_chat_room", JSON.stringify({
+          id: data.room_id,
+          token: data.token,
+          name: name.trim(),
+        }));
+      } catch (storageError) {
+        console.warn("Unable to persist guest chat session in this browser:", storageError);
+        setNotice("Chat started, but this browser could not save the session. Keep this tab open.");
+      }
     } catch (error) {
       setNotice(error?.message || "Couldn't start the chat. Please try again.");
     } finally {
