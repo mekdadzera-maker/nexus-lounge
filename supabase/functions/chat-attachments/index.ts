@@ -22,7 +22,10 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json();
     const { action, room_id, token, path, filename, mime_type } = body;
-    if (!room_id || typeof room_id !== "string") return json({ error: "invalid_room" }, 400);
+    if (typeof room_id !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(room_id)) {
+      return json({ error: "invalid_room" }, 400);
+    }
 
     // Guests prove possession of the per-room secret. Staff prove their Supabase identity and role.
     let authorized = false;
@@ -47,13 +50,17 @@ Deno.serve(async (req) => {
     }
     if (!authorized) return json({ error: "unauthorized" }, 401);
 
+    const { data: roomExists } = await admin.from("chat_rooms").select("id")
+      .eq("id", room_id).maybeSingle();
+    if (!roomExists) return json({ error: "room_not_found" }, 404);
+
     if (action === "create-upload") {
-      if (typeof filename !== "string" || filename.length > 180 ||
+      if (typeof filename !== "string" || filename.trim().length === 0 || filename.length > 180 ||
           typeof mime_type !== "string" ||
           !["image/jpeg","image/png","image/webp","application/pdf","audio/webm","audio/mp4","audio/m4a"].includes(mime_type)) {
         return json({ error: "file_type_not_allowed" }, 415);
       }
-      const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const safeName = filename.trim().replace(/[^a-zA-Z0-9._-]/g, "_") || "attachment";
       const objectPath = `${room_id}/${crypto.randomUUID()}-${safeName}`;
       const { data, error } = await admin.storage.from("chat-attachments")
         .createSignedUploadUrl(objectPath, { upsert: false });
@@ -62,9 +69,15 @@ Deno.serve(async (req) => {
     }
 
     if (action === "create-download") {
-      if (typeof path !== "string" || !path.startsWith(`${room_id}/`) || path.includes("..")) {
+      if (typeof path !== "string" || !path.startsWith(`${room_id}/`) ||
+          path.includes("..") || path.length > 260) {
         return json({ error: "invalid_path" }, 400);
       }
+      // Only sign objects actually referenced by a message in this room.
+      const { data: attachment } = await admin.from("support_messages").select("id")
+        .eq("chat_room_id", room_id).eq("file_url", path).maybeSingle();
+      if (!attachment) return json({ error: "attachment_not_found" }, 404);
+
       const { data, error } = await admin.storage.from("chat-attachments").createSignedUrl(path, 120);
       if (error) return json({ error: error.message }, 404);
       return json({ signed_url: data.signedUrl, expires_in: 120 });
