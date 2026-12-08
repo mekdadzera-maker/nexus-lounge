@@ -27,8 +27,8 @@ Deno.serve(async (req) => {
     // Guests prove possession of the per-room secret. Staff prove their Supabase identity and role.
     let authorized = false;
     if (typeof token === "string" && token.length >= 40) {
-      const { data: room } = await admin.from("chat_rooms").select("id")
-        .eq("id", room_id).eq("guest_session_token", token).maybeSingle();
+      const { data: room } = await admin.from("chat_guest_sessions").select("room_id")
+        .eq("room_id", room_id).eq("token", token).maybeSingle();
       authorized = !!room;
     }
     if (!authorized) {
