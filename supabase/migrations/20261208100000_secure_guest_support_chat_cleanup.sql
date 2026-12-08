@@ -1,0 +1,110 @@
+-- Phase 2: remove legacy guest access and privatize chat attachments.
+-- DO NOT apply until the token-based frontend and chat-attachments Edge Function
+-- are deployed and guest/staff chat has been verified in production.
+
+alter table public.chat_rooms enable row level security;
+alter table public.support_messages enable row level security;
+
+drop policy if exists "Anyone can view chat rooms" on public.chat_rooms;
+drop policy if exists "Anyone can create chat rooms" on public.chat_rooms;
+drop policy if exists "Anyone can view messages" on public.support_messages;
+drop policy if exists "Anyone can send messages" on public.support_messages;
+drop policy if exists "Admins can view chat rooms" on public.chat_rooms;
+drop policy if exists "Admins can update chat rooms" on public.chat_rooms;
+drop policy if exists "Admins can view messages" on public.support_messages;
+drop policy if exists "Admins can send messages" on public.support_messages;
+drop policy if exists "Authenticated admins can view chat rooms" on public.chat_rooms;
+drop policy if exists "Authenticated admins can update chat rooms" on public.chat_rooms;
+drop policy if exists "Authenticated admins can view support messages" on public.support_messages;
+drop policy if exists "Authenticated admins can send support messages" on public.support_messages;
+
+create or replace function public.is_support_staff()
+returns boolean
+language sql
+stable
+security invoker
+set search_path = ''
+as $function$
+  select exists (
+    select 1
+    from public.profiles
+    where id = (select auth.uid())
+      and lower(role) in ('admin', 'staff')
+  );
+$function$;
+
+revoke all on function public.is_support_staff() from public;
+grant execute on function public.is_support_staff() to authenticated;
+
+create policy "Support staff can view chat rooms"
+  on public.chat_rooms for select to authenticated
+  using (public.is_support_staff());
+
+create policy "Support staff can update chat rooms"
+  on public.chat_rooms for update to authenticated
+  using (public.is_support_staff())
+  with check (public.is_support_staff());
+
+create policy "Support staff can view support messages"
+  on public.support_messages for select to authenticated
+  using (public.is_support_staff());
+
+create policy "Support staff can send support messages"
+  on public.support_messages for insert to authenticated
+  with check (public.is_support_staff());
+
+revoke all privileges on table public.chat_rooms from anon, authenticated;
+revoke all privileges on table public.support_messages from anon, authenticated;
+grant select on table public.chat_rooms to authenticated;
+grant update (is_unread_by_admin, last_message_at, last_message_preview)
+  on table public.chat_rooms to authenticated;
+grant select, insert on table public.support_messages to authenticated;
+
+drop function if exists public.create_chat_room(text);
+drop function if exists public.get_chat_messages(uuid);
+drop function if exists public.send_customer_message(uuid, text, text, text, text, text);
+
+update public.support_messages
+set file_url = regexp_replace(
+  file_url,
+  '^https://zejraxsjieajrqsrcxhd[.]supabase[.]co/storage/v1/object/public/chat-attachments/',
+  ''
+)
+where file_url like 'https://zejraxsjieajrqsrcxhd.supabase.co/storage/v1/object/public/chat-attachments/%'
+  and split_part(
+    regexp_replace(
+      file_url,
+      '^https://zejraxsjieajrqsrcxhd[.]supabase[.]co/storage/v1/object/public/chat-attachments/',
+      ''
+    ),
+    '/',
+    1
+  ) = chat_room_id::text;
+
+do $migration$
+begin
+  if exists (
+    select 1
+    from public.support_messages
+    where file_url like 'https://%/storage/v1/object/public/chat-attachments/%'
+  ) then
+    raise exception 'Unconverted legacy chat attachment URLs remain; refusing to make the bucket private';
+  end if;
+end;
+$migration$;
+
+update storage.buckets
+set public = false,
+    file_size_limit = 10485760,
+    allowed_mime_types = array[
+      'image/jpeg','image/png','image/webp',
+      'application/pdf','audio/webm','audio/mp4','audio/m4a'
+    ]
+where id = 'chat-attachments';
+
+drop policy if exists "Anyone can upload chat attachments" on storage.objects;
+drop policy if exists "Anyone can view chat attachments" on storage.objects;
+drop policy if exists "Public can upload chat attachments" on storage.objects;
+drop policy if exists "Public can view chat attachments" on storage.objects;
+drop policy if exists "Chat attachments guest upload" on storage.objects;
+drop policy if exists "Chat attachments guest read" on storage.objects;
