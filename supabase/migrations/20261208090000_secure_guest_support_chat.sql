@@ -4,8 +4,14 @@
 -- attachment visibility. Deploy the Edge Function and updated frontend next.
 -- Apply the cleanup migration only after the new frontend is verified.
 
-alter table public.chat_rooms
-  add column if not exists guest_session_token text;
+-- Store bearer secrets separately from staff-visible room rows.
+create table if not exists public.chat_guest_sessions (
+  room_id uuid primary key references public.chat_rooms(id) on delete cascade,
+  token text not null unique,
+  created_at timestamptz not null default now()
+);
+alter table public.chat_guest_sessions enable row level security;
+revoke all on table public.chat_guest_sessions from public, anon, authenticated;
 
 create or replace function public.chat_start_secure(p_name text)
 returns jsonb
@@ -24,9 +30,12 @@ begin
   v_token := replace(pg_catalog.gen_random_uuid()::text, '-', '') ||
              replace(pg_catalog.gen_random_uuid()::text, '-', '');
 
-  insert into public.chat_rooms (customer_name, guest_session_token, is_unread_by_admin)
-  values (btrim(p_name), v_token, true)
+  insert into public.chat_rooms (customer_name, is_unread_by_admin)
+  values (btrim(p_name), true)
   returning id into v_id;
+
+  insert into public.chat_guest_sessions (room_id, token)
+  values (v_id, v_token);
 
   return jsonb_build_object('room_id', v_id, 'token', v_token);
 end;
@@ -41,8 +50,8 @@ set search_path = ''
 as $function$
 begin
   if p_token is null or not exists (
-    select 1 from public.chat_rooms
-    where id = p_room and guest_session_token = p_token
+    select 1 from public.chat_guest_sessions
+    where room_id = p_room and token = p_token
   ) then
     raise exception 'unauthorized';
   end if;
@@ -71,8 +80,8 @@ set search_path = ''
 as $function$
 begin
   if p_token is null or not exists (
-    select 1 from public.chat_rooms
-    where id = p_room and guest_session_token = p_token
+    select 1 from public.chat_guest_sessions
+    where room_id = p_room and token = p_token
   ) then
     raise exception 'unauthorized';
   end if;
