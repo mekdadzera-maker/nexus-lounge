@@ -40,14 +40,23 @@ export default function SupportHub() {
     if (!selected) return;
 
     const loadThread = async () => {
-      const { data: msgs } = await supabase
+      const { data: msgs, error: messagesError } = await supabase
         .from("support_messages")
         .select("*")
         .eq("chat_room_id", selected.id)
         .order("created_at", { ascending: true });
+      if (messagesError) {
+        console.error("Unable to load support messages:", messagesError);
+        setMessages([]);
+        return;
+      }
       setMessages(msgs || []);
 
-      await supabase.from("chat_rooms").update({ is_unread_by_admin: false }).eq("id", selected.id);
+      const { error: roomUpdateError } = await supabase
+        .from("chat_rooms")
+        .update({ is_unread_by_admin: false })
+        .eq("id", selected.id);
+      if (roomUpdateError) console.error("Unable to mark support room as read:", roomUpdateError);
 
       const { data: bks } = await supabase
         .from("bookings")
@@ -77,8 +86,24 @@ export default function SupportHub() {
     if (!text.trim() || !selected) return;
     const content = text.trim();
     setText("");
-    await supabase.from("support_messages").insert({ chat_room_id: selected.id, sender_role: "Staff", message_text: content });
-    await supabase.from("chat_rooms").update({ last_message_at: new Date().toISOString(), last_message_preview: content.slice(0, 80) }).eq("id", selected.id);
+    const { error: messageError } = await supabase.from("support_messages").insert({
+      chat_room_id: selected.id,
+      sender_role: "Staff",
+      message_text: content,
+    });
+    if (messageError) {
+      console.error("Unable to send support reply:", messageError);
+      setText(content);
+      return;
+    }
+    const { error: roomError } = await supabase
+      .from("chat_rooms")
+      .update({
+        last_message_at: new Date().toISOString(),
+        last_message_preview: content.slice(0, 80),
+      })
+      .eq("id", selected.id);
+    if (roomError) console.error("Unable to update support room preview:", roomError);
     scrollBottom();
   };
 
