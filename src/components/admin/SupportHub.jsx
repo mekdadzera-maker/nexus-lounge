@@ -222,7 +222,7 @@ export default function SupportHub() {
           {messages.map((m) => (
             <div key={m.id} className={`flex ${m.sender_role === "Staff" ? "justify-end" : "justify-start"}`}>
               <div className={`max-w-[75%] rounded-2xl px-3 py-2 text-sm ${m.sender_role === "Staff" ? "rounded-ee-sm bg-emerald-500 text-black" : "rounded-es-sm bg-white/10 text-white"}`}>
-                <AttachmentContent message={m} url={m.file_url} roomId={selected?.id} />
+                <AttachmentContent message={m} url={m.file_url} roomId={selected?.id} guestToken={null} />
               </div>
             </div>
           ))}
