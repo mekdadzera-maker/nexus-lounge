@@ -14,6 +14,7 @@ export default function SupportHub() {
   const [text, setText] = useState("");
   const [bookings, setBookings] = useState([]);
   const [uploading, setUploading] = useState(false);
+  const [notice, setNotice] = useState("");
   const [recording, setRecording] = useState(false);
   const [recSeconds, setRecSeconds] = useState(0);
   const scrollRef = useRef(null);
@@ -110,6 +111,7 @@ export default function SupportHub() {
   const uploadAndSend = async (file, kind) => {
     if (!file || !selected) return;
     setUploading(true);
+    setNotice("");
     try {
       if (file.size > 10 * 1024 * 1024) throw new Error("Attachment exceeds 10 MB.");
       const { data: signed, error: signError } = await supabase.functions.invoke("chat-attachments", {
@@ -136,8 +138,9 @@ export default function SupportHub() {
       });
       await supabase.from("chat_rooms").update({ last_message_at: new Date().toISOString(), last_message_preview: caption.slice(0, 80) }).eq("id", selected.id);
       scrollBottom();
-    } catch {
-      // upload failed silently; could add a toast here later
+    } catch (error) {
+      console.error("Unable to upload support attachment:", error);
+      setNotice(error?.message || "Unable to upload attachment. Please try again.");
     } finally {
       setUploading(false);
     }
@@ -196,6 +199,7 @@ export default function SupportHub() {
       <div className="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/5">
         <div className="border-b border-white/10 px-4 py-3">
           <p className="font-heading text-sm font-bold text-white">{selected?.customer_name || "—"}</p>
+          {notice && <p role="alert" className="mt-2 text-xs text-red-300">{notice}</p>}
         </div>
         <div ref={scrollRef} className="scrollbar-thin flex-1 space-y-2 overflow-y-auto p-4">
           {!selected && <p className="text-center text-sm text-white/40">{t("adm.sh.select")}</p>}
