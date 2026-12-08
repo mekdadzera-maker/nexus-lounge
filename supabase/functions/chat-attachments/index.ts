@@ -69,8 +69,14 @@ Deno.serve(async (req) => {
     }
 
     if (action === "create-download") {
-      if (typeof path !== "string" || !path.startsWith(`${room_id}/`) ||
-          path.includes("..") || path.length > 260) {
+      if (typeof path !== "string" || path.length > 500) {
+        return json({ error: "invalid_path" }, 400);
+      }
+      // Support the one existing public-URL format during the frontend transition.
+      // Phase 2 converts this database value to a bucket-relative path.
+      const legacyPrefix = `${url}/storage/v1/object/public/chat-attachments/`;
+      const objectPath = path.startsWith(legacyPrefix) ? path.slice(legacyPrefix.length) : path;
+      if (!objectPath.startsWith(`${room_id}/`) || objectPath.includes("..") || objectPath.length > 260) {
         return json({ error: "invalid_path" }, 400);
       }
       // Only sign objects actually referenced by a message in this room.
@@ -78,7 +84,7 @@ Deno.serve(async (req) => {
         .eq("chat_room_id", room_id).eq("file_url", path).maybeSingle();
       if (!attachment) return json({ error: "attachment_not_found" }, 404);
 
-      const { data, error } = await admin.storage.from("chat-attachments").createSignedUrl(path, 120);
+      const { data, error } = await admin.storage.from("chat-attachments").createSignedUrl(objectPath, 120);
       if (error) return json({ error: error.message }, 404);
       return json({ signed_url: data.signedUrl, expires_in: 120 });
     }
