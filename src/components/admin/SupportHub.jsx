@@ -111,18 +111,26 @@ export default function SupportHub() {
     if (!file || !selected) return;
     setUploading(true);
     try {
-      const ext = file.name.split(".").pop() || (kind === "audio" ? "webm" : "bin");
-      const path = `${selected.id}/${Date.now()}.${ext}`;
-      const { error: upErr } = await supabase.storage.from("chat-attachments").upload(path, file, { contentType: file.type });
+      if (file.size > 10 * 1024 * 1024) throw new Error("Attachment exceeds 10 MB.");
+      const { data: signed, error: signError } = await supabase.functions.invoke("chat-attachments", {
+        body: {
+          action: "create-upload",
+          room_id: selected.id,
+          filename: file.name,
+          mime_type: file.type,
+        },
+      });
+      if (signError || !signed?.path || !signed?.token) throw signError || new Error("Unable to authorize upload.");
+      const { error: upErr } = await supabase.storage.from("chat-attachments")
+        .uploadToSignedUrl(signed.path, signed.token, file, { contentType: file.type });
       if (upErr) throw upErr;
-      const { data: pub } = supabase.storage.from("chat-attachments").getPublicUrl(path);
       const caption = kind === "audio" ? "🎤 Voice message" : `📎 ${file.name}`;
       await supabase.from("support_messages").insert({
         chat_room_id: selected.id,
         sender_role: "Staff",
         message_text: caption,
         message_type: kind,
-        file_url: pub.publicUrl,
+        file_url: signed.path,
         file_name: file.name,
         file_mime: file.type,
       });
