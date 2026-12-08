@@ -10,6 +10,7 @@ export default function SupportChatWidget() {
   const [name, setName] = useState("");
   const [started, setStarted] = useState(false);
   const [roomId, setRoomId] = useState(null);
+  const [sessionToken, setSessionToken] = useState(null);
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -26,18 +27,28 @@ export default function SupportChatWidget() {
   useEffect(() => {
     const saved = localStorage.getItem("nexus_chat_room");
     if (saved) {
-      const parsed = JSON.parse(saved);
-      setRoomId(parsed.id);
-      setName(parsed.name);
-      setStarted(true);
+      try {
+        const parsed = JSON.parse(saved);
+        if (parsed.id && parsed.token && parsed.name) {
+          setRoomId(parsed.id);
+          setSessionToken(parsed.token);
+          setName(parsed.name);
+          setStarted(true);
+        } else {
+          // Old room-only sessions are no longer authorized; start a fresh guest session.
+          localStorage.removeItem("nexus_chat_room");
+        }
+      } catch {
+        localStorage.removeItem("nexus_chat_room");
+      }
     }
   }, []);
 
   useEffect(() => {
-    if (!roomId || !open) return;
+    if (!roomId || !sessionToken || !open) return;
     let cancelled = false;
     const loadMessages = async () => {
-      const { data } = await supabase.rpc("chat_get_messages", { p_room: roomId });
+      const { data } = await supabase.rpc("chat_get_messages", { p_room: roomId, p_token: sessionToken });
       if (cancelled || !data) return;
       const sig = data.length + ":" + (data[data.length - 1]?.id || "");
       if (sig !== sigRef.current) {
@@ -50,7 +61,7 @@ export default function SupportChatWidget() {
     loadMessages();
     const id = setInterval(loadMessages, 3000);
     return () => { cancelled = true; clearInterval(id); };
-  }, [roomId, open]);
+  }, [roomId, sessionToken, open]);
 
   useEffect(() => () => stopRecording(), []);
 
@@ -59,24 +70,29 @@ export default function SupportChatWidget() {
   const startChat = async () => {
     if (!name.trim()) return;
     const { data, error } = await supabase.rpc("chat_start", { p_name: name.trim() });
-    if (!error && data) {
-      setRoomId(data);
+    if (!error && data?.room_id && data?.token) {
+      setRoomId(data.room_id);
+      setSessionToken(data.token);
       setStarted(true);
-      localStorage.setItem("nexus_chat_room", JSON.stringify({ id: data, name: name.trim() }));
+      localStorage.setItem("nexus_chat_room", JSON.stringify({
+        id: data.room_id,
+        token: data.token,
+        name: name.trim(),
+      }));
     }
   };
 
   const send = async () => {
-    if (!text.trim() || !roomId) return;
+    if (!text.trim() || !roomId || !sessionToken) return;
     const content = text.trim();
     setText("");
-    const { error } = await supabase.rpc("chat_send", { p_room: roomId, p_text: content });
+    const { error } = await supabase.rpc("chat_send", { p_room: roomId, p_token: sessionToken, p_text: content });
     if (error) { setText(content); return; }
     loadRef.current?.();
   };
 
   const uploadAndSend = async (file, kind) => {
-    if (!file || !roomId) return;
+    if (!file || !roomId || !sessionToken) return;
     setUploading(true);
     try {
       const ext = file.name.split(".").pop() || (kind === "audio" ? "webm" : "bin");
@@ -87,6 +103,7 @@ export default function SupportChatWidget() {
       const caption = kind === "audio" ? "🎤 Voice message" : `📎 ${file.name}`;
       const { error: sendErr } = await supabase.rpc("chat_send", {
         p_room: roomId,
+        p_token: sessionToken,
         p_text: caption,
         p_type: kind,
         p_file_url: pub.publicUrl,
