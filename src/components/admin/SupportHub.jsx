@@ -114,6 +114,8 @@ export default function SupportHub() {
     setNotice("");
     try {
       if (file.size > 10 * 1024 * 1024) throw new Error("Attachment exceeds 10 MB.");
+      const allowedTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf", "audio/webm", "audio/mp4", "audio/m4a"];
+      if (!allowedTypes.includes(file.type)) throw new Error("This attachment type is not supported.");
       const { data: signed, error: signError } = await supabase.functions.invoke("chat-attachments", {
         body: {
           action: "create-upload",
@@ -127,7 +129,7 @@ export default function SupportHub() {
         .uploadToSignedUrl(signed.path, signed.token, file, { contentType: file.type });
       if (upErr) throw upErr;
       const caption = kind === "audio" ? "🎤 Voice message" : `📎 ${file.name}`;
-      await supabase.from("support_messages").insert({
+      const { error: messageError } = await supabase.from("support_messages").insert({
         chat_room_id: selected.id,
         sender_role: "Staff",
         message_text: caption,
@@ -136,6 +138,7 @@ export default function SupportHub() {
         file_name: file.name,
         file_mime: file.type,
       });
+      if (messageError) throw messageError;
       await supabase.from("chat_rooms").update({ last_message_at: new Date().toISOString(), last_message_preview: caption.slice(0, 80) }).eq("id", selected.id);
       scrollBottom();
     } catch (error) {
@@ -213,7 +216,7 @@ export default function SupportHub() {
         </div>
         {selected && (
           <div className="flex items-center gap-2 border-t border-white/10 p-3">
-            <input type="file" ref={fileInputRef} onChange={onPickFile} className="hidden" />
+            <input type="file" ref={fileInputRef} onChange={onPickFile} accept="image/jpeg,image/png,image/webp,application/pdf,audio/webm,audio/mp4,audio/m4a" className="hidden" />
             <button
               onClick={() => fileInputRef.current?.click()}
               disabled={uploading || recording}
