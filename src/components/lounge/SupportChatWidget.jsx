@@ -193,7 +193,7 @@ export default function SupportChatWidget() {
                 {messages.map((m) => (
                   <div key={m.id} className={`flex ${m.sender_role === "Customer" ? "justify-end" : "justify-start"}`}>
                     <div className={`max-w-[78%] rounded-2xl px-3 py-2 text-sm ${m.sender_role === "Customer" ? "rounded-br-sm bg-blue-500 text-white" : "rounded-bl-sm bg-white/10 text-white"}`}>
-                      <AttachmentContent message={m} url={m.file_url} />
+                      <AttachmentContent message={m} url={m.file_url} roomId={roomId} guestToken={sessionToken} />
                     </div>
                   </div>
                 ))}
