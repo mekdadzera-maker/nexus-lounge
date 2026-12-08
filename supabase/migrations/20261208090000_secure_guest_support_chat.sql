@@ -12,6 +12,7 @@ create table if not exists public.chat_guest_sessions (
 );
 alter table public.chat_guest_sessions enable row level security;
 revoke all on table public.chat_guest_sessions from public, anon, authenticated;
+grant select on table public.chat_guest_sessions to service_role;
 
 create or replace function public.chat_start_secure(p_name text)
 returns jsonb
