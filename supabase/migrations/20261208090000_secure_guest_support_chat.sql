@@ -27,7 +27,7 @@ create or replace function public.is_support_staff()
 returns boolean
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $function$
   select exists (
