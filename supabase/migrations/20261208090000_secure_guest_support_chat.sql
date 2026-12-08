@@ -7,7 +7,7 @@
 alter table public.chat_rooms
   add column if not exists guest_session_token text;
 
-create or replace function public.chat_start(p_name text)
+create or replace function public.chat_start_secure(p_name text)
 returns jsonb
 language plpgsql
 security definer
@@ -117,10 +117,10 @@ begin
 end;
 $function$;
 
-revoke all on function public.chat_start(text) from public;
+revoke all on function public.chat_start_secure(text) from public;
 revoke all on function public.chat_get_messages(uuid, text) from public;
 revoke all on function public.chat_send(uuid, text, text, text, text, text, text) from public;
 
-grant execute on function public.chat_start(text) to anon, authenticated;
+grant execute on function public.chat_start_secure(text) to anon, authenticated;
 grant execute on function public.chat_get_messages(uuid, text) to anon, authenticated;
 grant execute on function public.chat_send(uuid, text, text, text, text, text, text) to anon, authenticated;
