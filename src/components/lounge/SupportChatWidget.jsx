@@ -69,7 +69,7 @@ export default function SupportChatWidget() {
 
   const startChat = async () => {
     if (!name.trim()) return;
-    const { data, error } = await supabase.rpc("chat_start", { p_name: name.trim() });
+    const { data, error } = await supabase.rpc("chat_start_secure", { p_name: name.trim() });
     if (!error && data?.room_id && data?.token) {
       setRoomId(data.room_id);
       setSessionToken(data.token);
