@@ -1,43 +1,68 @@
 -- Guest support chat authorization hardening.
--- This migration is staged in Git only; it is not applied to the live project yet.
+-- Staged on security/guest-support-chat; do not apply to production until reviewed and tested.
 
 alter table public.chat_rooms
   add column if not exists guest_session_token text;
 
+alter table public.chat_rooms enable row level security;
+alter table public.support_messages enable row level security;
+
+-- Remove the legacy anonymous and admin-only chat policies.
 drop policy if exists "Anyone can view chat rooms" on public.chat_rooms;
 drop policy if exists "Anyone can create chat rooms" on public.chat_rooms;
 drop policy if exists "Anyone can view messages" on public.support_messages;
 drop policy if exists "Anyone can send messages" on public.support_messages;
-
--- Admin dashboard continues to use direct table access, but only for authenticated admins.
 drop policy if exists "Admins can view chat rooms" on public.chat_rooms;
 drop policy if exists "Admins can update chat rooms" on public.chat_rooms;
 drop policy if exists "Admins can view messages" on public.support_messages;
 drop policy if exists "Admins can send messages" on public.support_messages;
+drop policy if exists "Authenticated admins can view chat rooms" on public.chat_rooms;
+drop policy if exists "Authenticated admins can update chat rooms" on public.chat_rooms;
+drop policy if exists "Authenticated admins can view support messages" on public.support_messages;
+drop policy if exists "Authenticated admins can send support messages" on public.support_messages;
 
-create policy "Authenticated admins can view chat rooms"
+-- Support inbox access must match the Admin + Staff roles accepted by the dashboard.
+-- SECURITY DEFINER is limited to checking the caller's own profile and has a fixed search_path.
+create or replace function public.is_support_staff()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $function$
+  select exists (
+    select 1
+    from public.profiles
+    where id = (select auth.uid())
+      and lower(role) in ('admin', 'staff')
+  );
+$function$;
+
+revoke all on function public.is_support_staff() from public;
+grant execute on function public.is_support_staff() to authenticated;
+
+create policy "Support staff can view chat rooms"
   on public.chat_rooms for select to authenticated
-  using (public.is_admin());
+  using (public.is_support_staff());
 
-create policy "Authenticated admins can update chat rooms"
+create policy "Support staff can update chat rooms"
   on public.chat_rooms for update to authenticated
-  using (public.is_admin()) with check (public.is_admin());
+  using (public.is_support_staff())
+  with check (public.is_support_staff());
 
-create policy "Authenticated admins can view support messages"
+create policy "Support staff can view support messages"
   on public.support_messages for select to authenticated
-  using (public.is_admin());
+  using (public.is_support_staff());
 
-create policy "Authenticated admins can send support messages"
+create policy "Support staff can send support messages"
   on public.support_messages for insert to authenticated
-  with check (public.is_admin());
+  with check (public.is_support_staff());
 
--- Direct anonymous table access is not part of the guest API.
-revoke all on public.chat_rooms from anon;
-revoke all on public.support_messages from anon;
-
--- Keep the admin frontend's existing authenticated table workflow.
-grant select, update on public.chat_rooms to authenticated;
-grant select, insert on public.support_messages to authenticated;
+-- Guests use only the token-verified RPCs; authenticated staff use the inbox policies above.
+revoke all privileges on table public.chat_rooms from anon, authenticated;
+revoke all privileges on table public.support_messages from anon, authenticated;
+grant select, update on table public.chat_rooms to authenticated;
+grant select, insert on table public.support_messages to authenticated;
 
 drop function if exists public.chat_start(text);
 create function public.chat_start(p_name text)
@@ -67,6 +92,7 @@ end;
 $function$;
 
 drop function if exists public.chat_get_messages(uuid);
+drop function if exists public.chat_get_messages(uuid, text);
 create function public.chat_get_messages(p_room uuid, p_token text)
 returns setof public.support_messages
 language plpgsql
@@ -91,6 +117,7 @@ end;
 $function$;
 
 drop function if exists public.chat_send(uuid, text, text, text, text, text);
+drop function if exists public.chat_send(uuid, text, text, text, text, text, text);
 create function public.chat_send(
   p_room uuid,
   p_token text,
@@ -116,18 +143,26 @@ begin
   if p_text is null or length(btrim(p_text)) = 0 or length(p_text) > 2000 then
     raise exception 'invalid message';
   end if;
-  if p_type not in ('text', 'file', 'audio') then
+  if p_type is null or p_type not in ('text', 'file', 'audio') then
     raise exception 'invalid type';
   end if;
+
   if p_type = 'text' then
-    if p_file_url is not null then raise exception 'unexpected file'; end if;
+    if p_file_url is not null or p_file_name is not null or p_file_mime is not null then
+      raise exception 'unexpected attachment metadata';
+    end if;
   else
     if p_file_url is null
-       or left(p_file_url, length(p_room::text || '/')) <> p_room::text || '/'
-       or position('..' in p_file_url) > 0
-       or position('?' in p_file_url) > 0
-       or position('#' in p_file_url) > 0
-       or p_file_mime not in ('image/jpeg','image/png','image/webp','application/pdf','audio/webm','audio/mp4','audio/m4a') then
+       or p_file_url !~ ('^' || p_room::text || '/[0-9a-f-]{36}-[A-Za-z0-9._-]{0,180}$')
+       or p_file_mime is null
+       or p_file_mime not in (
+         'image/jpeg','image/png','image/webp',
+         'application/pdf','audio/webm','audio/mp4','audio/m4a'
+       )
+       or p_file_name is null
+       or length(p_file_name) = 0
+       or length(p_file_name) > 180
+       or (p_type = 'audio' and p_file_mime not in ('audio/webm','audio/mp4','audio/m4a')) then
       raise exception 'invalid attachment path or type';
     end if;
   end if;
@@ -135,7 +170,7 @@ begin
   insert into public.support_messages
     (chat_room_id, sender_role, message_text, message_type, file_url, file_name, file_mime)
   values
-    (p_room, 'Customer', p_text, p_type, p_file_url, left(p_file_name, 200), left(p_file_mime, 100));
+    (p_room, 'Customer', p_text, p_type, p_file_url, p_file_name, p_file_mime);
 
   update public.chat_rooms
      set last_message_at = now(),
@@ -153,9 +188,8 @@ grant execute on function public.chat_start(text) to anon, authenticated;
 grant execute on function public.chat_get_messages(uuid, text) to anon, authenticated;
 grant execute on function public.chat_send(uuid, text, text, text, text, text, text) to anon, authenticated;
 
-
--- Private attachment storage. Access is mediated by the chat-attachments Edge Function,
--- which verifies a guest room token or an authenticated staff/admin profile before signing URLs.
+-- Private attachment storage. The chat-attachments Edge Function uses the service role
+-- only after verifying a guest room token or an authenticated staff/admin profile.
 update storage.buckets
 set public = false,
     file_size_limit = 10485760,
@@ -170,6 +204,5 @@ drop policy if exists "Anyone can upload chat attachments" on storage.objects;
 drop policy if exists "Anyone can view chat attachments" on storage.objects;
 drop policy if exists "Public can upload chat attachments" on storage.objects;
 drop policy if exists "Public can view chat attachments" on storage.objects;
-
 drop policy if exists "Chat attachments guest upload" on storage.objects;
 drop policy if exists "Chat attachments guest read" on storage.objects;
