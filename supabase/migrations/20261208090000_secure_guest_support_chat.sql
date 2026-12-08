@@ -105,8 +105,6 @@ language plpgsql
 security definer
 set search_path = ''
 as $function$
-declare
-  v_prefix text := 'https://zejraxsjieajrqsrcxhd.supabase.co/storage/v1/object/public/chat-attachments/' || p_room::text || '/';
 begin
   if p_token is null or not exists (
     select 1 from public.chat_rooms
@@ -124,8 +122,13 @@ begin
   if p_type = 'text' then
     if p_file_url is not null then raise exception 'unexpected file'; end if;
   else
-    if p_file_url is null or left(p_file_url, length(v_prefix)) <> v_prefix then
-      raise exception 'invalid file url';
+    if p_file_url is null
+       or left(p_file_url, length(p_room::text || '/')) <> p_room::text || '/'
+       or position('..' in p_file_url) > 0
+       or position('?' in p_file_url) > 0
+       or position('#' in p_file_url) > 0
+       or p_file_mime not in ('image/jpeg','image/png','image/webp','application/pdf','audio/webm','audio/mp4','audio/m4a') then
+      raise exception 'invalid attachment path or type';
     end if;
   end if;
 
