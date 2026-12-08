@@ -171,6 +171,10 @@ export default function SupportHub() {
       mr.onstop = async () => {
         stream.getTracks().forEach((tr) => tr.stop());
         const blob = new Blob(chunksRef.current, { type: mr.mimeType || "audio/webm" });
+        if (!blob.size) {
+          setNotice("The recording is empty. Please record your voice again.");
+          return;
+        }
         const ext = (mr.mimeType || "audio/webm").includes("mp4") ? "m4a" : "webm";
         const file = new File([blob], `voice-${Date.now()}.${ext}`, { type: blob.type });
         await uploadAndSend(file, "audio");
@@ -180,7 +184,9 @@ export default function SupportHub() {
       setRecording(true);
       setRecSeconds(0);
       timerRef.current = setInterval(() => setRecSeconds((s) => s + 1), 1000);
-    } catch {
+    } catch (error) {
+      console.error("Unable to start support voice recording:", error);
+      setNotice(error?.message || "Microphone access isn't available.");
       setRecording(false);
     }
   };
