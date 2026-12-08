@@ -194,6 +194,37 @@ grant execute on function public.chat_start(text) to anon, authenticated;
 grant execute on function public.chat_get_messages(uuid, text) to anon, authenticated;
 grant execute on function public.chat_send(uuid, text, text, text, text, text, text) to anon, authenticated;
 
+-- Convert existing public attachment URLs to bucket-relative object paths before
+-- making the bucket private. This preserves access to already-uploaded chat files.
+update public.support_messages
+set file_url = regexp_replace(
+  file_url,
+  '^https://zejraxsjieajrqsrcxhd[.]supabase[.]co/storage/v1/object/public/chat-attachments/',
+  ''
+)
+where file_url like 'https://zejraxsjieajrqsrcxhd.supabase.co/storage/v1/object/public/chat-attachments/%'
+  and split_part(
+    regexp_replace(
+      file_url,
+      '^https://zejraxsjieajrqsrcxhd[.]supabase[.]co/storage/v1/object/public/chat-attachments/',
+      ''
+    ),
+    '/',
+    1
+  ) = chat_room_id::text;
+
+do $migration$
+begin
+  if exists (
+    select 1
+    from public.support_messages
+    where file_url like 'https://%/storage/v1/object/public/chat-attachments/%'
+  ) then
+    raise exception 'Unconverted legacy chat attachment URLs remain; refusing to make the bucket private';
+  end if;
+end;
+$migration$;
+
 -- Private attachment storage. The chat-attachments Edge Function uses the service role
 -- only after verifying a guest room token or an authenticated staff/admin profile.
 update storage.buckets
