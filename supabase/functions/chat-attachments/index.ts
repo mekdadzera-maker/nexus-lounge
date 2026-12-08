@@ -1,0 +1,76 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+
+  const url = Deno.env.get("SUPABASE_URL")!;
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
+
+  try {
+    const body = await req.json();
+    const { action, room_id, token, path, filename, mime_type } = body;
+    if (!room_id || typeof room_id !== "string") return json({ error: "invalid_room" }, 400);
+
+    // Guests prove possession of the per-room secret. Staff prove their Supabase identity and role.
+    let authorized = false;
+    if (typeof token === "string" && token.length >= 40) {
+      const { data: room } = await admin.from("chat_rooms").select("id")
+        .eq("id", room_id).eq("guest_session_token", token).maybeSingle();
+      authorized = !!room;
+    }
+    if (!authorized) {
+      const authHeader = req.headers.get("Authorization") || "";
+      if (authHeader.startsWith("Bearer ")) {
+        const userClient = createClient(url, anonKey, {
+          global: { headers: { Authorization: authHeader } },
+          auth: { persistSession: false },
+        });
+        const { data: { user } } = await userClient.auth.getUser();
+        if (user) {
+          const { data: profile } = await admin.from("profiles").select("role").eq("id", user.id).maybeSingle();
+          authorized = ["admin", "Admin", "staff", "Staff"].includes(profile?.role || "");
+        }
+      }
+    }
+    if (!authorized) return json({ error: "unauthorized" }, 401);
+
+    if (action === "create-upload") {
+      if (typeof filename !== "string" || filename.length > 180 ||
+          typeof mime_type !== "string" ||
+          !["image/jpeg","image/png","image/webp","application/pdf","audio/webm","audio/mp4","audio/m4a"].includes(mime_type)) {
+        return json({ error: "file_type_not_allowed" }, 415);
+      }
+      const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const objectPath = `${room_id}/${crypto.randomUUID()}-${safeName}`;
+      const { data, error } = await admin.storage.from("chat-attachments")
+        .createSignedUploadUrl(objectPath, { upsert: false });
+      if (error) return json({ error: error.message }, 400);
+      return json({ path: objectPath, signed_url: data.signedUrl, token: data.token });
+    }
+
+    if (action === "create-download") {
+      if (typeof path !== "string" || !path.startsWith(`${room_id}/`) || path.includes("..")) {
+        return json({ error: "invalid_path" }, 400);
+      }
+      const { data, error } = await admin.storage.from("chat-attachments").createSignedUrl(path, 120);
+      if (error) return json({ error: error.message }, 404);
+      return json({ signed_url: data.signedUrl, expires_in: 120 });
+    }
+    return json({ error: "invalid_action" }, 400);
+  } catch {
+    return json({ error: "invalid_request" }, 400);
+  }
+});
