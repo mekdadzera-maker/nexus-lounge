@@ -149,3 +149,24 @@ revoke all on function public.chat_send(uuid, text, text, text, text, text, text
 grant execute on function public.chat_start(text) to anon, authenticated;
 grant execute on function public.chat_get_messages(uuid, text) to anon, authenticated;
 grant execute on function public.chat_send(uuid, text, text, text, text, text, text) to anon, authenticated;
+
+
+-- Private attachment storage. Access is mediated by the chat-attachments Edge Function,
+-- which verifies a guest room token or an authenticated staff/admin profile before signing URLs.
+update storage.buckets
+set public = false,
+    file_size_limit = 10485760,
+    allowed_mime_types = array[
+      'image/jpeg','image/png','image/webp',
+      'application/pdf','audio/webm','audio/mp4','audio/m4a'
+    ]
+where id = 'chat-attachments';
+
+-- Remove legacy public object access and direct client uploads.
+drop policy if exists "Anyone can upload chat attachments" on storage.objects;
+drop policy if exists "Anyone can view chat attachments" on storage.objects;
+drop policy if exists "Public can upload chat attachments" on storage.objects;
+drop policy if exists "Public can view chat attachments" on storage.objects;
+
+drop policy if exists "Chat attachments guest upload" on storage.objects;
+drop policy if exists "Chat attachments guest read" on storage.objects;
