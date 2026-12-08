@@ -21,7 +21,7 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json();
-    const { action, room_id, token, path, filename, mime_type } = body;
+    const { action, room_id, token, path, filename, mime_type, file_size } = body;
     if (typeof room_id !== "string" ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(room_id)) {
       return json({ error: "invalid_room" }, 400);
@@ -55,6 +55,9 @@ Deno.serve(async (req) => {
     if (!roomExists) return json({ error: "room_not_found" }, 404);
 
     if (action === "create-upload") {
+      if (!Number.isSafeInteger(file_size) || file_size <= 0 || file_size > 10 * 1024 * 1024) {
+        return json({ error: "file_size_not_allowed" }, 413);
+      }
       if (typeof filename !== "string" || filename.trim().length === 0 || filename.length > 180 ||
           typeof mime_type !== "string" ||
           !["image/jpeg","image/png","image/webp","application/pdf","audio/webm","audio/mp4","audio/m4a"].includes(mime_type)) {
