@@ -61,7 +61,11 @@ create policy "Support staff can send support messages"
 -- Guests use only the token-verified RPCs; authenticated staff use the inbox policies above.
 revoke all privileges on table public.chat_rooms from anon, authenticated;
 revoke all privileges on table public.support_messages from anon, authenticated;
-grant select, update on table public.chat_rooms to authenticated;
+grant select on table public.chat_rooms to authenticated;
+-- Staff only need to mark rooms read and update the latest-message preview.
+-- Do not let dashboard users rotate guest tokens or edit room ownership/details.
+grant update (is_unread_by_admin, last_message_at, last_message_preview)
+  on table public.chat_rooms to authenticated;
 grant select, insert on table public.support_messages to authenticated;
 
 -- Remove the older tokenless guest-chat RPCs. They expose room creation,
