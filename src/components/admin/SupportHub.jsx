@@ -128,6 +128,7 @@ export default function SupportHub() {
           room_id: selected.id,
           filename: file.name,
           mime_type: file.type,
+          file_size: file.size,
         },
       });
       if (signError || !signed?.path || !signed?.token) throw signError || new Error("Unable to authorize upload.");
