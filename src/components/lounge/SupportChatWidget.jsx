@@ -14,6 +14,9 @@ export default function SupportChatWidget() {
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState("");
   const [recording, setRecording] = useState(false);
   const [recSeconds, setRecSeconds] = useState(0);
   const scrollRef = useRef(null);
@@ -49,7 +52,12 @@ export default function SupportChatWidget() {
     let cancelled = false;
     const loadMessages = async () => {
       const { data } = await supabase.rpc("chat_get_messages", { p_room: roomId, p_token: sessionToken });
-      if (cancelled || !data) return;
+      if (cancelled) return;
+      if (!data) {
+        setNotice("Couldn't load messages. Check your connection and try again.");
+        return;
+      }
+      setNotice("");
       const sig = data.length + ":" + (data[data.length - 1]?.id || "");
       if (sig !== sigRef.current) {
         sigRef.current = sig;
@@ -68,32 +76,51 @@ export default function SupportChatWidget() {
   const scrollBottom = () => setTimeout(() => scrollRef.current?.scrollTo({ top: 99999, behavior: "smooth" }), 60);
 
   const startChat = async () => {
-    if (!name.trim()) return;
-    const { data, error } = await supabase.rpc("chat_start_secure", { p_name: name.trim() });
-    if (!error && data?.room_id && data?.token) {
+    if (!name.trim() || starting) return;
+    setStarting(true);
+    setNotice("");
+    try {
+      const { data, error } = await supabase.rpc("chat_start_secure", { p_name: name.trim() });
+      if (error) throw error;
+      if (!data?.room_id || !data?.token) throw new Error("The server returned an invalid chat session.");
       setRoomId(data.room_id);
       setSessionToken(data.token);
+      setMessages([]);
+      sigRef.current = "";
       setStarted(true);
       localStorage.setItem("nexus_chat_room", JSON.stringify({
         id: data.room_id,
         token: data.token,
         name: name.trim(),
       }));
+    } catch (error) {
+      setNotice(error?.message || "Couldn't start the chat. Please try again.");
+    } finally {
+      setStarting(false);
     }
   };
 
   const send = async () => {
-    if (!text.trim() || !roomId || !sessionToken) return;
+    if (!text.trim() || !roomId || !sessionToken || sending || uploading) return;
     const content = text.trim();
-    setText("");
-    const { error } = await supabase.rpc("chat_send", { p_room: roomId, p_token: sessionToken, p_text: content });
-    if (error) { setText(content); return; }
-    loadRef.current?.();
+    setSending(true);
+    setNotice("");
+    try {
+      const { error } = await supabase.rpc("chat_send", { p_room: roomId, p_token: sessionToken, p_text: content });
+      if (error) throw error;
+      setText("");
+      loadRef.current?.();
+    } catch (error) {
+      setNotice(error?.message || "Message wasn't sent. Please try again.");
+    } finally {
+      setSending(false);
+    }
   };
 
   const uploadAndSend = async (file, kind) => {
     if (!file || !roomId || !sessionToken) return;
     setUploading(true);
+    setNotice("");
     try {
       if (file.size > 10 * 1024 * 1024) throw new Error("Attachment exceeds 10 MB.");
       const { data: signed, error: signError } = await supabase.functions.invoke("chat-attachments", {
@@ -121,8 +148,8 @@ export default function SupportChatWidget() {
       });
       if (sendErr) throw sendErr;
       loadRef.current?.();
-    } catch {
-      // upload failed silently; could add a toast here later
+    } catch (error) {
+      setNotice(error?.message || "Attachment couldn't be sent. Please try again.");
     } finally {
       setUploading(false);
     }
@@ -152,7 +179,8 @@ export default function SupportChatWidget() {
       setRecording(true);
       setRecSeconds(0);
       timerRef.current = setInterval(() => setRecSeconds((s) => s + 1), 1000);
-    } catch {
+    } catch (error) {
+      setNotice(error?.message || "Microphone access isn't available.");
       setRecording(false);
     }
   };
@@ -175,6 +203,7 @@ export default function SupportChatWidget() {
           {!started ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 p-4">
               <p className="text-center text-sm text-white/50">Enter your name to start chatting with the counter staff.</p>
+              {notice && <p role="alert" className="w-full rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-200">{notice}</p>}
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -182,12 +211,13 @@ export default function SupportChatWidget() {
                 placeholder="Your name"
                 className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white placeholder-white/30 outline-none focus:border-blue-500"
               />
-              <button onClick={startChat} disabled={!name.trim()} className="w-full rounded-xl bg-white py-2.5 text-sm font-semibold text-[#08080a] disabled:opacity-50">
-                Start Chat
+              <button onClick={startChat} disabled={!name.trim() || starting} className="w-full rounded-xl bg-white py-2.5 text-sm font-semibold text-[#08080a] disabled:opacity-50">
+                {starting ? "Starting…" : "Start Chat"}
               </button>
             </div>
           ) : (
             <>
+              {notice && <p role="alert" className="mx-3 mt-2 rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-200">{notice}</p>}
               <div ref={scrollRef} className="scrollbar-thin flex-1 space-y-2 overflow-y-auto p-4">
                 {messages.length === 0 && <p className="text-center text-xs text-white/30">Say hello to start the conversation.</p>}
                 {messages.map((m) => (
@@ -200,7 +230,7 @@ export default function SupportChatWidget() {
               </div>
 
               <div className="flex items-center gap-2 border-t border-white/10 p-3">
-                <input type="file" ref={fileInputRef} onChange={onPickFile} className="hidden" />
+                <input type="file" ref={fileInputRef} onChange={onPickFile} accept="image/jpeg,image/png,image/webp,application/pdf,audio/webm,audio/mp4,audio/m4a" className="hidden" />
                 <button
                   onClick={() => fileInputRef.current?.click()}
                   disabled={uploading || recording}
@@ -234,8 +264,8 @@ export default function SupportChatWidget() {
                 )}
 
                 {!recording && (
-                  <button onClick={send} disabled={uploading} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-500 text-white transition hover:bg-blue-400 disabled:opacity-40">
-                    {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                  <button onClick={send} disabled={uploading || sending || !text.trim()} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-500 text-white transition hover:bg-blue-400 disabled:opacity-40">
+                    {uploading || sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                   </button>
                 )}
               </div>
