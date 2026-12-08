@@ -14,6 +14,7 @@ export default function SupportHub() {
   const [text, setText] = useState("");
   const [bookings, setBookings] = useState([]);
   const [uploading, setUploading] = useState(false);
+  const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
   const [recording, setRecording] = useState(false);
   const [recSeconds, setRecSeconds] = useState(0);
@@ -84,28 +85,33 @@ export default function SupportHub() {
   const scrollBottom = () => setTimeout(() => scrollRef.current?.scrollTo({ top: 99999, behavior: "smooth" }), 60);
 
   const send = async () => {
-    if (!text.trim() || !selected) return;
+    if (!text.trim() || !selected || sending || uploading) return;
     const content = text.trim();
-    setText("");
-    const { error: messageError } = await supabase.from("support_messages").insert({
-      chat_room_id: selected.id,
-      sender_role: "Staff",
-      message_text: content,
-    });
-    if (messageError) {
-      console.error("Unable to send support reply:", messageError);
-      setText(content);
-      return;
+    setSending(true);
+    setNotice("");
+    try {
+      const { error: messageError } = await supabase.from("support_messages").insert({
+        chat_room_id: selected.id,
+        sender_role: "Staff",
+        message_text: content,
+      });
+      if (messageError) throw messageError;
+      setText("");
+      const { error: roomError } = await supabase
+        .from("chat_rooms")
+        .update({
+          last_message_at: new Date().toISOString(),
+          last_message_preview: content.slice(0, 80),
+        })
+        .eq("id", selected.id);
+      if (roomError) console.error("Unable to update support room preview:", roomError);
+      scrollBottom();
+    } catch (error) {
+      console.error("Unable to send support reply:", error);
+      setNotice(error?.message || "Unable to send reply. Please try again.");
+    } finally {
+      setSending(false);
     }
-    const { error: roomError } = await supabase
-      .from("chat_rooms")
-      .update({
-        last_message_at: new Date().toISOString(),
-        last_message_preview: content.slice(0, 80),
-      })
-      .eq("id", selected.id);
-    if (roomError) console.error("Unable to update support room preview:", roomError);
-    scrollBottom();
   };
 
   const uploadAndSend = async (file, kind) => {
@@ -250,8 +256,8 @@ export default function SupportHub() {
             )}
 
             {!recording && (
-              <button onClick={send} disabled={uploading} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-500 text-white transition hover:bg-blue-400 disabled:opacity-40">
-                {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              <button onClick={send} disabled={uploading || sending || !text.trim()} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-500 text-white transition hover:bg-blue-400 disabled:opacity-40">
+                {uploading || sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               </button>
             )}
           </div>
