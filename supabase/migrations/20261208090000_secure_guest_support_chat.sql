@@ -55,8 +55,8 @@ begin
   end if;
 
   -- Two independently generated UUIDs provide a high-entropy bearer secret.
-  v_token := replace(gen_random_uuid()::text, '-', '') ||
-             replace(gen_random_uuid()::text, '-', '');
+  v_token := replace(pg_catalog.gen_random_uuid()::text, '-', '') ||
+             replace(pg_catalog.gen_random_uuid()::text, '-', '');
 
   insert into public.chat_rooms (customer_name, guest_session_token, is_unread_by_admin)
   values (btrim(p_name), v_token, true)
