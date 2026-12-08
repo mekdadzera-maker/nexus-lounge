@@ -60,6 +60,7 @@ grant update (is_unread_by_admin, last_message_at, last_message_preview)
   on table public.chat_rooms to authenticated;
 grant select, insert on table public.support_messages to authenticated;
 
+drop function if exists public.chat_start(text);
 drop function if exists public.create_chat_room(text);
 drop function if exists public.get_chat_messages(uuid);
 drop function if exists public.send_customer_message(uuid, text, text, text, text, text);
