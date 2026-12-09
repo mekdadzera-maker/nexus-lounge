@@ -28,8 +28,16 @@ const readFunction = await readFile(
   new URL("../../supabase/functions/chat-read/index.ts", import.meta.url),
   "utf8",
 );
+const readFunction = await readFile(
+  new URL("../../supabase/functions/chat-read/index.ts", import.meta.url),
+  "utf8",
+);
 const attachmentFunction = await readFile(
   new URL("../../supabase/functions/chat-attachments/index.ts", import.meta.url),
+  "utf8",
+);
+const widgetSource = await readFile(
+  new URL("../../src/components/lounge/SupportChatWidget.jsx", import.meta.url),
   "utf8",
 );
 const attachmentValidation = await readFile(
@@ -204,6 +212,20 @@ test("chat-start rate limits Turnstile verification attempts using keyed IP iden
   assert.ok(startFunction.includes("hashIdentifier(clientIp, serviceRoleKey)"));
 });
 
+
+test("guest message reads are authenticated and rate limited through chat-read", () => {
+  const lookup = readFunction.indexOf('.eq("token_hash", await hashGuestToken(token))');
+  const expiry = readFunction.indexOf('.gt("expires_at", new Date().toISOString())');
+  const limiter = readFunction.indexOf("limiter.limit(roomId)");
+  const rpc = readFunction.indexOf('admin.rpc("chat_get_messages"');
+  assert.ok(readFunction.includes('import { hashGuestToken } from "../_shared/guest-token.ts";'));
+  assert.ok(lookup !== -1 && expiry > lookup && limiter > expiry && rpc > limiter);
+  assert.ok(readFunction.includes('prefix: "nexus-lounge:guest-chat-read"'));
+  assert.ok(readFunction.includes('Ratelimit.slidingWindow(60, "1 m")'));
+  assert.ok(widgetSource.includes('supabase.functions.invoke("chat-read"'));
+  assert.ok(!widgetSource.includes('supabase.rpc("chat_get_messages"'));
+  assert.ok(migration.includes("grant execute on function public.chat_get_messages(uuid, text) to service_role"));
+});
 
 test("all guest token checks use a one-way hash instead of storing bearer secrets", () => {
   assert.match(guestTokenHelper, /crypto\\.subtle\\.digest\\(\\s*"SHA-256"/);
