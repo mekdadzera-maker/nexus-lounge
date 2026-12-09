@@ -14,7 +14,7 @@ const json = (body: unknown, status = 200) =>
 
 async function readBodyLimited(req: Request, maxBytes: number): Promise<string | null> {
   const contentLength = req.headers.get("content-length");
-  if (contentLength && /^\\d+$/.test(contentLength) && Number(contentLength) > maxBytes) {
+  if (contentLength && /^\d+$/.test(contentLength) && Number(contentLength) > maxBytes) {
     return null;
   }
   if (!req.body) return "";
