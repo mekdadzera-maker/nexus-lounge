@@ -205,6 +205,16 @@ test("chat-start rate limits Turnstile verification attempts using keyed IP iden
 });
 
 
+test("guest widget clears expired chat sessions and reports rate-limit failures", () => {
+  const readFlow = guestWidget.slice(guestWidget.indexOf("const loadMessages"), guestWidget.indexOf("loadRef.current = loadMessages"));
+  assert.ok(readFlow.includes('status === 401'));
+  assert.ok(readFlow.includes('sessionStorage.removeItem("nexus_chat_room")'));
+  assert.ok(readFlow.includes("setSessionToken(null)"));
+  assert.ok(readFlow.includes("setStarted(false)"));
+  assert.ok(readFlow.includes('status === 429'));
+  assert.ok(readFlow.includes('status === 503'));
+});
+
 test("guest message reads are authenticated and rate limited through chat-read", () => {
   const lookup = readFunction.indexOf('.eq("token_hash", await hashGuestToken(token))');
   const expiry = readFunction.indexOf('.gt("expires_at", new Date().toISOString())');
