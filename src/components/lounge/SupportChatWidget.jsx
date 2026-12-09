@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
+
+let turnstileScriptPromise = null;
 import { MessageCircle, X, Send, Loader2, Mic, Square, Paperclip } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import AttachmentContent from "@/components/lounge/AttachmentContent";
@@ -17,6 +19,8 @@ export default function SupportChatWidget() {
   const [starting, setStarting] = useState(false);
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReady, setTurnstileReady] = useState(false);
   const [recording, setRecording] = useState(false);
   const [recSeconds, setRecSeconds] = useState(0);
   const scrollRef = useRef(null);
@@ -26,6 +30,8 @@ export default function SupportChatWidget() {
   const timerRef = useRef(null);
   const loadRef = useRef(null);
   const sigRef = useRef("");
+  const turnstileRef = useRef(null);
+  const turnstileWidgetRef = useRef(null);
 
   useEffect(() => {
     try {
@@ -50,6 +56,69 @@ export default function SupportChatWidget() {
       setNotice("Browser storage is unavailable. You can still start a chat, but it may not be remembered after closing this tab.");
     }
   }, []);
+
+  useEffect(() => {
+    if (!open || started) return;
+    const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY;
+    if (!siteKey) {
+      setNotice("Chat verification isn't configured yet. Please contact support.");
+      return;
+    }
+
+    let cancelled = false;
+    const renderWidget = () => {
+      if (cancelled || !turnstileRef.current || !window.turnstile) return;
+      if (turnstileWidgetRef.current !== null) {
+        window.turnstile.remove(turnstileWidgetRef.current);
+        turnstileWidgetRef.current = null;
+      }
+      turnstileWidgetRef.current = window.turnstile.render(turnstileRef.current, {
+        sitekey: siteKey,
+        callback: (token) => {
+          setTurnstileToken(token);
+          setTurnstileReady(true);
+          setNotice("");
+        },
+        "expired-callback": () => setTurnstileToken(""),
+        "error-callback": () => {
+          setTurnstileToken("");
+          setNotice("Verification failed to load. Please retry.");
+        },
+      });
+    };
+
+    if (window.turnstile) {
+      renderWidget();
+    } else {
+      if (!turnstileScriptPromise) {
+        turnstileScriptPromise = new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+          script.async = true;
+          script.defer = true;
+          script.onload = resolve;
+          script.onerror = reject;
+          document.head.appendChild(script);
+        }).catch((error) => {
+          turnstileScriptPromise = null;
+          throw error;
+        });
+      }
+      turnstileScriptPromise.then(renderWidget).catch(() => {
+        if (!cancelled) setNotice("Couldn't load the verification challenge. Check your connection.");
+      });
+    }
+
+    return () => {
+      cancelled = true;
+      if (turnstileWidgetRef.current !== null && window.turnstile) {
+        window.turnstile.remove(turnstileWidgetRef.current);
+        turnstileWidgetRef.current = null;
+      }
+      setTurnstileToken("");
+      setTurnstileReady(false);
+    };
+  }, [open, started]);
 
   useEffect(() => {
     if (!roomId || !sessionToken || !open) return;
@@ -80,11 +149,13 @@ export default function SupportChatWidget() {
   const scrollBottom = () => setTimeout(() => scrollRef.current?.scrollTo({ top: 99999, behavior: "smooth" }), 60);
 
   const startChat = async () => {
-    if (!name.trim() || starting) return;
+    if (!name.trim() || !turnstileToken || starting) return;
     setStarting(true);
     setNotice("");
     try {
-      const { data, error } = await supabase.rpc("chat_start_secure", { p_name: name.trim() });
+      const { data, error } = await supabase.functions.invoke("chat-start", {
+        body: { name: name.trim(), turnstile_token: turnstileToken },
+      });
       if (error) throw error;
       if (!data?.room_id || !data?.token) throw new Error("The server returned an invalid chat session.");
       setRoomId(data.room_id);
@@ -103,6 +174,10 @@ export default function SupportChatWidget() {
         setNotice("Chat started, but this browser could not save the session. Keep this tab open.");
       }
     } catch (error) {
+      setTurnstileToken("");
+      if (turnstileWidgetRef.current !== null && window.turnstile) {
+        window.turnstile.reset(turnstileWidgetRef.current);
+      }
       setNotice(error?.message || "Couldn't start the chat. Please try again.");
     } finally {
       setStarting(false);
@@ -225,7 +300,8 @@ export default function SupportChatWidget() {
                 placeholder="Your name"
                 className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white placeholder-white/30 outline-none focus:border-blue-500"
               />
-              <button onClick={startChat} disabled={!name.trim() || starting} className="w-full rounded-xl bg-white py-2.5 text-sm font-semibold text-[#08080a] disabled:opacity-50">
+              <div ref={turnstileRef} className="min-h-[65px]" />
+              <button onClick={startChat} disabled={!name.trim() || !turnstileToken || starting} className="w-full rounded-xl bg-white py-2.5 text-sm font-semibold text-[#08080a] disabled:opacity-50">
                 {starting ? "Starting…" : "Start Chat"}
               </button>
             </div>
