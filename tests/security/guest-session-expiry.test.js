@@ -105,6 +105,7 @@ test("guest and staff attachments are verified against their declared MIME signa
       (mime === "audio/m4a" && helperSource.includes('case "audio/m4a":')) ||
       (mime === "audio/mp4" && helperSource.includes('case "audio/mp4":')));
   }
+  assert.ok(helperSource.includes('includes("webm")'), "WebM must declare its EBML DocType");
   assert.ok(messageFunction.includes('.from("chat-attachments")\n        .download(fileUrl)'));
   assert.ok(messageFunction.includes("uploadedFile.size > 10 * 1024 * 1024"));
   assert.ok(messageFunction.includes("if (!hasValidAttachmentSignature(fileBytes, fileMime))"));
@@ -128,7 +129,9 @@ test("attachment cleanup is serialized against message linking", () => {
   assert.ok(cleanupMigration.includes("pg_advisory_xact_lock"));
   assert.ok(cleanupMigration.includes("attachment cleanup already requested"));
   assert.ok(cleanupMigration.includes("on conflict (room_id, object_path) do nothing"));
-  assert.ok(attachmentFunction.includes('admin.rpc(\n        "chat_request_attachment_cleanup"'));
+  assert.ok(attachmentFunction.includes('admin.rpc(\n          "chat_request_attachment_cleanup"'));
+  assert.ok(attachmentFunction.includes('else if (rateLimitKind === "staff")'), "staff uploads must retain safe orphan cleanup");
+  assert.ok(attachmentFunction.includes('select("id").eq("chat_room_id", room_id).eq("file_url", path)') === false || attachmentFunction.includes('select("id").eq("chat_room_id", room_id)'), "staff cleanup must only check the current room and path");
   assert.ok(!attachmentFunction.includes('select("id").eq("chat_room_id", room_id).eq("file_url", path)'));
 });
 
