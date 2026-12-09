@@ -176,7 +176,14 @@ export default function SupportChatWidget() {
       if (turnstileWidgetRef.current !== null && window.turnstile) {
         window.turnstile.reset(turnstileWidgetRef.current);
       }
-      setNotice(error?.message || "Couldn't start the chat. Please try again.");
+      const status = error?.context?.status;
+      if (status === 429) {
+        setNotice("Too many chat attempts. Please wait a little before trying again.");
+      } else if (status === 503) {
+        setNotice("Guest chat is temporarily unavailable. Please try again shortly.");
+      } else {
+        setNotice(error?.message || "Couldn't start the chat. Please try again.");
+      }
     } finally {
       setStarting(false);
     }
