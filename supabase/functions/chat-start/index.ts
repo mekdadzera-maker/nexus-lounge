@@ -53,7 +53,9 @@ Deno.serve(async (req) => {
     }
 
     const verification = await verifyResponse.json();
-    if (verification?.success !== true) {
+    if (verification?.success !== true ||
+        verification?.hostname !== expectedHostname ||
+        verification?.action !== "guest_chat_start") {
       return json({ error: "challenge_failed" }, 403);
     }
 
