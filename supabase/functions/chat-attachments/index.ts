@@ -59,6 +59,37 @@ function isValidRoomObjectPath(path: unknown, roomId: string): path is string {
     !filename.includes("..");
 }
 
+
+async function enforceActionRateLimit(
+  action: "cleanup-upload" | "create-download",
+  kind: "guest" | "staff",
+  identity: string,
+): Promise<{ allowed: boolean; unavailable?: boolean; retryAfter?: number }> {
+  const redisUrl = Deno.env.get("UPSTASH_REDIS_REST_URL");
+  const redisToken = Deno.env.get("UPSTASH_REDIS_REST_TOKEN");
+  if (!redisUrl || !redisToken) return { allowed: false, unavailable: true };
+
+  const limits = action === "cleanup-upload"
+    ? (kind === "guest" ? [10, "1 m"] as const : [30, "1 m"] as const)
+    : (kind === "guest" ? [20, "1 m"] as const : [60, "1 m"] as const);
+  const limiter = new Ratelimit({
+    redis: new Redis({ url: redisUrl, token: redisToken }),
+    limiter: Ratelimit.slidingWindow(limits[0], limits[1]),
+    analytics: false,
+    prefix: `nexus-lounge:chat-attachment-${action}:${kind}`,
+  });
+
+  try {
+    const result = await limiter.limit(identity);
+    return result.success
+      ? { allowed: true }
+      : { allowed: false, retryAfter: Math.max(1, Math.ceil((result.reset - Date.now()) / 1000)) };
+  } catch (error) {
+    console.error(`Attachment ${action} rate limiter failed:`, error);
+    return { allowed: false, unavailable: true };
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -194,6 +225,14 @@ Deno.serve(async (req) => {
       if (!rateLimitKind || !rateLimitIdentity) {
         return json({ error: "unauthorized" }, 401);
       }
+      const cleanupLimit = await enforceActionRateLimit("cleanup-upload", rateLimitKind, rateLimitIdentity);
+      if (cleanupLimit.unavailable) return json({ error: "rate_limit_unavailable" }, 503);
+      if (!cleanupLimit.allowed) {
+        return new Response(JSON.stringify({ error: "rate_limit_exceeded" }), {
+          status: 429,
+          headers: { ...cors, "Content-Type": "application/json", "Retry-After": String(cleanupLimit.retryAfter) },
+        });
+      }
       // Guest tokens and authenticated staff identities are verified by the
       // database RPC before it atomically reserves this path for deletion.
       const { data: cleanupAllowed, error: cleanupCheckError } = await admin.rpc(
@@ -229,6 +268,15 @@ Deno.serve(async (req) => {
       const objectPath = path.startsWith(legacyPrefix) ? path.slice(legacyPrefix.length) : path;
       if (!isValidRoomObjectPath(objectPath, room_id)) {
         return json({ error: "invalid_path" }, 400);
+      }
+      if (!rateLimitKind || !rateLimitIdentity) return json({ error: "unauthorized" }, 401);
+      const downloadLimit = await enforceActionRateLimit("create-download", rateLimitKind, rateLimitIdentity);
+      if (downloadLimit.unavailable) return json({ error: "rate_limit_unavailable" }, 503);
+      if (!downloadLimit.allowed) {
+        return new Response(JSON.stringify({ error: "rate_limit_exceeded" }), {
+          status: 429,
+          headers: { ...cors, "Content-Type": "application/json", "Retry-After": String(downloadLimit.retryAfter) },
+        });
       }
       // Only sign objects actually referenced by a message in this room.
       const { data: attachment, error: attachmentError } = await admin.from("support_messages")
