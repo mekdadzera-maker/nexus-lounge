@@ -9,8 +9,8 @@ create table if not exists public.chat_attachment_cleanup_requests (
 );
 
 alter table public.chat_attachment_cleanup_requests enable row level security;
-revoke all on table public.chat_attachment_cleanup_requests from public, anon, authenticated;
-grant all on table public.chat_attachment_cleanup_requests to service_role;
+revoke all on table public.chat_attachment_cleanup_requests
+  from public, anon, authenticated, service_role;
 
 create or replace function public.chat_request_attachment_cleanup(
   p_room uuid,
