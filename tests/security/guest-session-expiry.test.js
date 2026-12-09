@@ -32,6 +32,10 @@ const guestTokenHelper = await readFile(
   new URL("../../supabase/functions/_shared/guest-token.ts", import.meta.url),
   "utf8",
 );
+const guestTokenHelper = await readFile(
+  new URL("../../supabase/functions/_shared/guest-token.ts", import.meta.url),
+  "utf8",
+);
 
 test("guest sessions receive a 30-day expiry, including existing tables", () => {
   assert.match(migration, /expires_at timestamptz not null default \(now\(\) \+ interval '30 days'\)/i);
@@ -192,4 +196,14 @@ test("chat-start rate limits Turnstile verification attempts using keyed IP iden
   assert.ok(startFunction.includes('limiter: Ratelimit.slidingWindow(30, "5 m")'));
   assert.ok(startFunction.includes('{ name: "HMAC", hash: "SHA-256" }'));
   assert.ok(startFunction.includes("hashIdentifier(clientIp, serviceRoleKey)"));
+});
+
+
+test("all guest token checks use a one-way hash instead of storing bearer secrets", () => {
+  assert.ok(guestTokenHelper.includes('crypto.subtle.digest("SHA-256"'));
+  assert.ok(messageFunction.includes('import { hashGuestToken } from "../_shared/guest-token.ts";'));
+  assert.ok(messageFunction.includes('.eq("token_hash", await hashGuestToken(token))'));
+  assert.ok(migration.includes("token_hash = encode(extensions.digest(convert_to(p_token, 'UTF8'), 'sha256'), 'hex')"));
+  assert.ok(cleanupMigration.includes("token_hash = encode(extensions.digest(convert_to(p_token, 'UTF8'), 'sha256'), 'hex')"));
+  assert.ok(migration.includes("insert into public.chat_guest_sessions (room_id, token_hash)"));
 });
