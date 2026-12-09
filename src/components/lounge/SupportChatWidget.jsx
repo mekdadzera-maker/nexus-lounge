@@ -215,12 +215,6 @@ export default function SupportChatWidget() {
       setText("");
       loadRef.current?.();
     } catch (error) {
-      if (uploadedPath) {
-        const { error: cleanupError } = await supabase.functions.invoke("chat-attachments", {
-          body: { action: "cleanup-upload", room_id: roomId, token: sessionToken, path: uploadedPath },
-        });
-        if (cleanupError) console.error("Unable to clean up orphaned guest attachment:", cleanupError);
-      }
       const status = error?.context?.status;
       if (status === 429) {
         setNotice("You're sending messages too quickly. Please wait a moment and try again.");
@@ -271,6 +265,12 @@ export default function SupportChatWidget() {
       if (sendErr) throw sendErr;
       loadRef.current?.();
     } catch (error) {
+      if (uploadedPath) {
+        const { error: cleanupError } = await supabase.functions.invoke("chat-attachments", {
+          body: { action: "cleanup-upload", room_id: roomId, token: sessionToken, path: uploadedPath },
+        });
+        if (cleanupError) console.error("Unable to clean up orphaned guest attachment:", cleanupError);
+      }
       const status = error?.context?.status;
       if (status === 429) {
         setNotice("You're sending messages too quickly. Please wait a moment and try again.");
