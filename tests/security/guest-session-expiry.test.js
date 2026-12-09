@@ -28,6 +28,10 @@ const attachmentValidation = await readFile(
   new URL("../../supabase/functions/_shared/attachment-validation.ts", import.meta.url),
   "utf8",
 );
+const guestTokenHelper = await readFile(
+  new URL("../../supabase/functions/_shared/guest-token.ts", import.meta.url),
+  "utf8",
+);
 
 test("guest sessions receive a 30-day expiry, including existing tables", () => {
   assert.match(migration, /expires_at timestamptz not null default \(now\(\) \+ interval '30 days'\)/i);
@@ -39,12 +43,16 @@ test("database guest message reads and writes reject expired sessions", () => {
   assert.equal(expiryChecks.length, 2, "both chat_get_messages and chat_send must enforce expiry");
 });
 
-test("chat-message rejects expired guest tokens before rate limiting", () => {
-  const lookup = messageFunction.indexOf('.gt("expires_at", new Date().toISOString())');
+test("chat-message hashes guest bearer tokens and rejects expired sessions before rate limiting", () => {
+  const lookup = messageFunction.indexOf('.eq("token_hash", await hashGuestToken(token))');
+  const expiry = messageFunction.indexOf('.gt("expires_at", new Date().toISOString())');
   const limiter = messageFunction.indexOf("limiter.limit(roomId)");
-  assert.notEqual(lookup, -1, "expiry filter must exist in the session lookup");
+  assert.ok(messageFunction.includes('import { hashGuestToken } from "../_shared/guest-token.ts";'));
+  assert.notEqual(lookup, -1, "the raw bearer token must never be queried directly");
+  assert.notEqual(expiry, -1, "expiry filter must exist in the session lookup");
   assert.notEqual(limiter, -1, "message rate limiter must exist");
-  assert.ok(lookup < limiter, "expired sessions must be rejected before consuming quota");
+  assert.ok(lookup < expiry && expiry < limiter, "token hash and expiry checks must precede rate limiting");
+  assert.ok(guestTokenHelper.includes('"SHA-256"'));
 });
 
 test("guest attachment actions hash bearer tokens and reject expired sessions", () => {
