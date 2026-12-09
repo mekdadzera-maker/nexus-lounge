@@ -1,8 +1,9 @@
 export function hasValidAttachmentSignature(bytes: Uint8Array, mime: string): boolean {
+  const normalizedMime = mime.split(";")[0].trim().toLowerCase();
   const startsWith = (...signature: number[]) =>
     signature.every((value, index) => bytes[index] === value);
 
-  switch (mime) {
+  switch (normalizedMime) {
     case "image/jpeg":
       return startsWith(0xff, 0xd8, 0xff);
     case "image/png":
