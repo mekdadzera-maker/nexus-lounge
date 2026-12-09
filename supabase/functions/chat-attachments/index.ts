@@ -125,6 +125,32 @@ Deno.serve(async (req) => {
       return json({ path: objectPath, signed_url: data.signedUrl, token: data.token });
     }
 
+    if (action === "cleanup-upload") {
+      if (typeof path !== "string" || path.length > 260 ||
+          !path.startsWith(`${room_id}/`) ||
+          path.slice(room_id.length + 1).length === 0 ||
+          path.slice(room_id.length + 1).includes("/") ||
+          path.includes("..") || path.includes("\\\\")) {
+        return json({ error: "invalid_path" }, 400);
+      }
+
+      // Never delete an object that has become attached to a message.
+      const { data: attachment, error: lookupError } = await admin.from("support_messages")
+        .select("id").eq("chat_room_id", room_id).eq("file_url", path).maybeSingle();
+      if (lookupError) {
+        console.error("Unable to verify orphan attachment:", lookupError);
+        return json({ error: "cleanup_unavailable" }, 503);
+      }
+      if (attachment) return json({ error: "attachment_already_linked" }, 409);
+
+      const { error: removeError } = await admin.storage.from("chat-attachments").remove([path]);
+      if (removeError) {
+        console.error("Unable to remove orphan chat attachment:", removeError);
+        return json({ error: "cleanup_failed" }, 500);
+      }
+      return json({ success: true });
+    }
+
     if (action === "create-download") {
       if (typeof path !== "string" || path.length > 500) {
         return json({ error: "invalid_path" }, 400);
