@@ -127,10 +127,13 @@ begin
 end;
 $function$;
 
-revoke all on function public.chat_start_secure(text) from public;
-revoke all on function public.chat_get_messages(uuid, text) from public;
-revoke all on function public.chat_send(uuid, text, text, text, text, text, text) from public;
+-- Only the trusted chat-start Edge Function may create guest rooms.
+-- It invokes this SECURITY DEFINER RPC using the service-role key.
+revoke all on function public.chat_start_secure(text) from public, anon, authenticated;
+grant execute on function public.chat_start_secure(text) to service_role;
 
-grant execute on function public.chat_start_secure(text) to anon, authenticated;
+-- Guest read/send RPCs remain callable with the per-room bearer token.
+revoke all on function public.chat_get_messages(uuid, text) from public, anon, authenticated;
+revoke all on function public.chat_send(uuid, text, text, text, text, text, text) from public, anon, authenticated;
 grant execute on function public.chat_get_messages(uuid, text) to anon, authenticated;
 grant execute on function public.chat_send(uuid, text, text, text, text, text, text) to anon, authenticated;
