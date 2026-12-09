@@ -1,4 +1,5 @@
-export function hasValidAttachmentSignature(bytes: Uint8Array, mime: string): boolean {
+export function hasValidAttachmentSignature(bytes: Uint8Array, mime: string | null | undefined): boolean {
+  if (typeof mime !== "string") return false;
   const normalizedMime = mime.split(";")[0].trim().toLowerCase();
   const startsWith = (...signature: number[]) =>
     signature.every((value, index) => bytes[index] === value);
