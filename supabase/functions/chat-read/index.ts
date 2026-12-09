@@ -101,7 +101,7 @@ Deno.serve(async (req) => {
 
     const limiter = new Ratelimit({
       redis: new Redis({ url: redisUrl, token: redisToken }),
-      limiter: Ratelimit.slidingWindow(60, "1 m"),
+      limiter: Ratelimit.slidingWindow(30, "1 m"),
       analytics: false,
       prefix: "nexus-lounge:guest-chat-read",
     });
