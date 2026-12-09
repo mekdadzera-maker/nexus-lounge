@@ -125,6 +125,7 @@ test("guest and staff attachments are verified against their declared MIME signa
 
 test("attachment cleanup is serialized against message linking", () => {
   assert.ok(cleanupMigration.includes("chat_attachment_cleanup_requests"));
+  assert.ok(cleanupMigration.includes("from public, anon, authenticated, service_role"));
   assert.ok(cleanupMigration.includes("chat_request_attachment_cleanup"));
   assert.ok(cleanupMigration.includes("pg_advisory_xact_lock"));
   assert.ok(cleanupMigration.includes("attachment cleanup already requested"));
