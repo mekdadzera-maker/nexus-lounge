@@ -143,3 +143,11 @@ test("guest message rate limit runs before attachment storage download", () => {
   const send = messageFunction.indexOf('admin.rpc("chat_send"');
   assert.ok(rateLimit !== -1 && download > rateLimit && send > download);
 });
+
+
+test("all support-message inserts honor attachment cleanup reservations", () => {
+  assert.ok(cleanupMigration.includes("guard_chat_attachment_cleanup"));
+  assert.ok(cleanupMigration.includes("before insert or update of chat_room_id, file_url"));
+  assert.ok(cleanupMigration.includes("pg_advisory_xact_lock"));
+  assert.ok(cleanupMigration.includes("chat_attachment_cleanup_requests"));
+});
