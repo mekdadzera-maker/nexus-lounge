@@ -12,7 +12,7 @@ const cors = {
 };
 
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
 async function readBodyLimited(req: Request, maxBytes: number): Promise<string | null> {
   const contentLength = req.headers.get("content-length");
