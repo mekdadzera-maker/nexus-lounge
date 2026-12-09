@@ -202,6 +202,12 @@ export default function SupportChatWidget() {
       setText("");
       loadRef.current?.();
     } catch (error) {
+      if (uploadedPath) {
+        const { error: cleanupError } = await supabase.functions.invoke("chat-attachments", {
+          body: { action: "cleanup-upload", room_id: roomId, token: sessionToken, path: uploadedPath },
+        });
+        if (cleanupError) console.error("Unable to clean up orphaned guest attachment:", cleanupError);
+      }
       const status = error?.context?.status;
       if (status === 429) {
         setNotice("You're sending messages too quickly. Please wait a moment and try again.");
@@ -219,6 +225,7 @@ export default function SupportChatWidget() {
     if (!file || !roomId || !sessionToken) return;
     setUploading(true);
     setNotice("");
+    let uploadedPath = "";
     try {
       if (file.size > 10 * 1024 * 1024) throw new Error("Attachment exceeds 10 MB.");
       const { data: signed, error: signError } = await supabase.functions.invoke("chat-attachments", {
@@ -235,6 +242,7 @@ export default function SupportChatWidget() {
       const { error: upErr } = await supabase.storage.from("chat-attachments")
         .uploadToSignedUrl(signed.path, signed.token, file, { contentType: file.type });
       if (upErr) throw upErr;
+      uploadedPath = signed.path;
       const caption = kind === "audio" ? "🎤 Voice message" : `📎 ${file.name}`;
       const { error: sendErr } = await supabase.functions.invoke("chat-message", {
         body: {
