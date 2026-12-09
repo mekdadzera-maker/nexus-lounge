@@ -130,7 +130,7 @@ Deno.serve(async (req) => {
           !path.startsWith(`${room_id}/`) ||
           path.slice(room_id.length + 1).length === 0 ||
           path.slice(room_id.length + 1).includes("/") ||
-          path.includes("..") || path.includes("\\\\")) {
+          path.includes("..") || path.includes("\\")) {
         return json({ error: "invalid_path" }, 400);
       }
 
