@@ -19,9 +19,10 @@ Deno.serve(async (req) => {
 
   try {
     const turnstileSecret = Deno.env.get("TURNSTILE_SECRET_KEY");
+    const expectedHostname = Deno.env.get("TURNSTILE_EXPECTED_HOSTNAME");
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (!turnstileSecret || !supabaseUrl || !serviceRoleKey) {
+    if (!turnstileSecret || !expectedHostname || !supabaseUrl || !serviceRoleKey) {
       console.error("chat-start is missing required server environment variables");
       return json({ error: "service_not_configured" }, 503);
     }
