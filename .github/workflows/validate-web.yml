@@ -36,4 +36,5 @@ jobs:
         run: |
           deno check --node-modules-dir=auto --no-lock supabase/functions/chat-start/index.ts
           deno check --node-modules-dir=auto --no-lock supabase/functions/chat-message/index.ts
+          deno check --node-modules-dir=auto --no-lock supabase/functions/chat-read/index.ts
           deno check --node-modules-dir=auto --no-lock supabase/functions/chat-attachments/index.ts
