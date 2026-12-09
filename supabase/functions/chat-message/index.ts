@@ -148,23 +148,6 @@ Deno.serve(async (req) => {
       .gt("expires_at", new Date().toISOString()).maybeSingle();
     if (!session) return json({ error: "unauthorized" }, 401);
 
-    if (type !== "text") {
-      const { data: uploadedFile, error: downloadError } = await admin.storage
-        .from("chat-attachments")
-        .download(fileUrl);
-      if (downloadError || !uploadedFile) {
-        console.error("Unable to verify uploaded attachment:", downloadError?.message);
-        return json({ error: "invalid_attachment" }, 400);
-      }
-      if (uploadedFile.size === 0 || uploadedFile.size > 10 * 1024 * 1024) {
-        return json({ error: "invalid_attachment" }, 400);
-      }
-      const fileBytes = new Uint8Array(await uploadedFile.arrayBuffer());
-      if (!hasValidFileSignature(fileBytes, fileMime)) {
-        return json({ error: "invalid_attachment" }, 400);
-      }
-    }
-
     // Enforce the limit server-side. The guest cannot bypass it by calling chat_send directly:
     // the migration grants that RPC only to service_role.
     const limiter = new Ratelimit({
@@ -188,6 +171,25 @@ Deno.serve(async (req) => {
         { "Retry-After": String(retryAfter) },
       );
     }
+
+
+    if (type !== "text") {
+      const { data: uploadedFile, error: downloadError } = await admin.storage
+        .from("chat-attachments")
+        .download(fileUrl);
+      if (downloadError || !uploadedFile) {
+        console.error("Unable to verify uploaded attachment:", downloadError?.message);
+        return json({ error: "invalid_attachment" }, 400);
+      }
+      if (uploadedFile.size === 0 || uploadedFile.size > 10 * 1024 * 1024) {
+        return json({ error: "invalid_attachment" }, 400);
+      }
+      const fileBytes = new Uint8Array(await uploadedFile.arrayBuffer());
+      if (!hasValidFileSignature(fileBytes, fileMime)) {
+        return json({ error: "invalid_attachment" }, 400);
+      }
+    }
+
 
     const { error } = await admin.rpc("chat_send", {
       p_room: roomId,
