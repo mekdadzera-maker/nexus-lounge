@@ -78,10 +78,10 @@ test("all guest chat endpoints cap raw request bodies before JSON parsing", () =
 test("attachment cleanup and downloads reject unsafe room object paths", () => {
   assert.match(
     attachmentFunction,
-    /function isValidRoomObjectPath\(path: unknown, roomId: string\): path is string/,
+    /function isValidRoomObjectPath\\(path: unknown, roomId: string\\): path is string/,
   );
-  assert.match(attachmentFunction, /!filename\.includes\("\\\\\\\\"\)/);
-  assert.match(attachmentFunction, /!filename\.includes\("\.\."\)/);
-  assert.match(attachmentFunction, /if \(!isValidRoomObjectPath\(path, room_id\)\)/);
-  assert.match(attachmentFunction, /if \(!isValidRoomObjectPath\(objectPath, room_id\)\)/);
+  assert.ok(attachmentFunction.includes('!filename.includes("\\\\\\\\")'), "single backslashes must be rejected");
+  assert.ok(attachmentFunction.includes('!filename.includes("..")'), "traversal segments must be rejected");
+  assert.ok(attachmentFunction.includes("if (!isValidRoomObjectPath(path, room_id))"));
+  assert.ok(attachmentFunction.includes("if (!isValidRoomObjectPath(objectPath, room_id))"));
 });
