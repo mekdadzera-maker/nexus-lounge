@@ -6,6 +6,12 @@ const migration = await readFile(
   new URL("../../supabase/migrations/20261208090000_secure_guest_support_chat.sql", import.meta.url),
   "utf8",
 );
+
+const startFunction = await readFile(
+  new URL("../../supabase/functions/chat-start/index.ts", import.meta.url),
+  "utf8",
+);
+
 const messageFunction = await readFile(
   new URL("../../supabase/functions/chat-message/index.ts", import.meta.url),
   "utf8",
@@ -49,4 +55,21 @@ test("guest session secrets are isolated from public and authenticated roles", (
     migration,
     /grant select on table public\.chat_guest_sessions to service_role/i,
   );
+});
+
+
+test("all guest chat endpoints cap raw request bodies before JSON parsing", () => {
+  for (const [name, source] of [
+    ["chat-start", startFunction],
+    ["chat-message", messageFunction],
+    ["chat-attachments", attachmentFunction],
+  ]) {
+    const limit = source.indexOf("readBodyLimited(req, 8192)");
+    const parse = source.indexOf("JSON.parse(rawBody)");
+    assert.notEqual(limit, -1, `${name} must enforce a raw-body limit`);
+    assert.notEqual(parse, -1, `${name} must parse only the bounded raw body`);
+    assert.ok(limit < parse, `${name} must enforce the limit before JSON parsing`);
+    assert.match(source, /totalBytes > maxBytes/, `${name} must count streamed bytes`);
+    assert.match(source, /request_too_large/, `${name} must reject oversized bodies`);
+  }
 });
