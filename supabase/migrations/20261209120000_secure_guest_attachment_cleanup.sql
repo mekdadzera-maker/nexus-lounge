@@ -15,7 +15,8 @@ grant all on table public.chat_attachment_cleanup_requests to service_role;
 create or replace function public.chat_request_attachment_cleanup(
   p_room uuid,
   p_token text,
-  p_path text
+  p_path text,
+  p_staff_user_id uuid default null
 )
 returns boolean
 language plpgsql
@@ -23,12 +24,24 @@ security definer
 set search_path = ''
 as $function$
 begin
-  if p_token is null or not exists (
-    select 1 from public.chat_guest_sessions
-    where room_id = p_room
-      and token = p_token
-      and expires_at > pg_catalog.now()
-  ) then
+  if p_token is not null then
+    if not exists (
+      select 1 from public.chat_guest_sessions
+      where room_id = p_room
+        and token = p_token
+        and expires_at > pg_catalog.now()
+    ) then
+      raise exception 'unauthorized';
+    end if;
+  elsif p_staff_user_id is not null then
+    if not exists (
+      select 1 from public.profiles
+      where id = p_staff_user_id
+        and role in ('Admin', 'admin', 'Staff', 'staff')
+    ) then
+      raise exception 'unauthorized';
+    end if;
+  else
     raise exception 'unauthorized';
   end if;
 
@@ -56,9 +69,9 @@ begin
 end;
 $function$;
 
-revoke all on function public.chat_request_attachment_cleanup(uuid, text, text)
+revoke all on function public.chat_request_attachment_cleanup(uuid, text, text, uuid)
   from public, anon, authenticated;
-grant execute on function public.chat_request_attachment_cleanup(uuid, text, text)
+grant execute on function public.chat_request_attachment_cleanup(uuid, text, text, uuid)
   to service_role;
 
 create or replace function public.chat_send(
