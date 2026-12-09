@@ -151,3 +151,40 @@ revoke all on function public.chat_send(uuid, text, text, text, text, text, text
   from public, anon, authenticated;
 grant execute on function public.chat_send(uuid, text, text, text, text, text, text)
   to service_role;
+
+
+-- Apply the same lock to every message insertion path, including authenticated
+-- staff inserts made directly through the Data API. This prevents a staff insert
+-- from linking an object after a cleanup request has reserved it.
+create or replace function public.guard_chat_attachment_cleanup()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if new.file_url is not null then
+    perform pg_catalog.pg_advisory_xact_lock(
+      pg_catalog.hashtextextended(new.chat_room_id::text || ':' || new.file_url, 0)
+    );
+
+    if exists (
+      select 1 from public.chat_attachment_cleanup_requests
+      where room_id = new.chat_room_id and object_path = new.file_url
+    ) then
+      raise exception 'attachment cleanup already requested';
+    end if;
+  end if;
+
+  return new;
+end;
+$function$;
+
+revoke all on function public.guard_chat_attachment_cleanup() from public, anon, authenticated;
+
+drop trigger if exists guard_chat_attachment_cleanup on public.support_messages;
+create trigger guard_chat_attachment_cleanup
+  before insert or update of chat_room_id, file_url
+  on public.support_messages
+  for each row
+  execute function public.guard_chat_attachment_cleanup();
