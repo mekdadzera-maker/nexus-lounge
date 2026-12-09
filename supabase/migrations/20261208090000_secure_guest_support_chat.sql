@@ -166,10 +166,10 @@ $function$;
 revoke all on function public.chat_start_secure(text) from public, anon, authenticated;
 grant execute on function public.chat_start_secure(text) to service_role;
 
--- Guest reads use their per-room bearer token. Guest writes go through the
--- chat-message Edge Function, which enforces the Upstash rate limit.
+-- Guest reads and writes go through Edge Functions so Upstash rate limits
+-- cannot be bypassed by calling the RPC directly.
 revoke all on function public.chat_get_messages(uuid, text) from public, anon, authenticated;
-grant execute on function public.chat_get_messages(uuid, text) to anon, authenticated;
+grant execute on function public.chat_get_messages(uuid, text) to service_role;
 
 revoke all on function public.chat_send(uuid, text, text, text, text, text, text) from public, anon, authenticated;
 grant execute on function public.chat_send(uuid, text, text, text, text, text, text) to service_role;
