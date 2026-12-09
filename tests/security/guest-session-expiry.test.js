@@ -223,9 +223,10 @@ test("guest message reads are authenticated and rate limited through chat-read",
   assert.ok(readFunction.includes('import { hashGuestToken } from "../_shared/guest-token.ts";'));
   assert.ok(lookup !== -1 && expiry > lookup && limiter > expiry && rpc > limiter);
   assert.ok(readFunction.includes('prefix: "nexus-lounge:guest-chat-read"'));
-  assert.ok(readFunction.includes('Ratelimit.slidingWindow(60, "1 m")'));
+  assert.ok(readFunction.includes('Ratelimit.slidingWindow(30, "1 m")'));
   assert.ok(guestWidget.includes('supabase.functions.invoke("chat-read"'));
   assert.ok(!guestWidget.includes('supabase.rpc("chat_get_messages"'));
+  assert.ok(guestWidget.includes("setInterval(loadMessages, 5000)"));
   assert.ok(migration.includes("grant execute on function public.chat_get_messages(uuid, text) to service_role"));
 });
 
