@@ -146,6 +146,7 @@ Deno.serve(async (req) => {
     }
 
 
+
     if (type !== "text") {
       const { data: uploadedFile, error: downloadError } = await admin.storage
         .from("chat-attachments")
@@ -162,7 +163,6 @@ Deno.serve(async (req) => {
         return json({ error: "invalid_attachment" }, 400);
       }
     }
-
 
     const { error } = await admin.rpc("chat_send", {
       p_room: roomId,
