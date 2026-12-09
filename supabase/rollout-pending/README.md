@@ -5,12 +5,19 @@ A normal `supabase db push` must not apply it during the initial additive rollou
 
 ## Safe rollout order
 
-1. Apply the migrations currently in `supabase/migrations` (Phase 1 and attachment-cleanup coordination). These are additive and keep the legacy frontend access paths intact.
-2. Deploy `chat-start`, `chat-message`, `chat-read`, and `chat-attachments` Edge Functions.
-3. Deploy the updated frontend to a staging/preview environment connected to a **non-production Supabase project** and verify guest start, polling, text messages, guest/staff uploads and downloads, expired sessions, and cleanup. Do not assume a Vercel Preview deployment is isolated: check its Supabase URL and keys first.
-4. Only after verification, move `20261210090000_secure_guest_support_chat_cleanup.sql` into `supabase/migrations/` and run `supabase db push`.
-5. Re-run the security advisors and smoke tests.
+### Staging verification
 
-Phase 2 removes legacy public chat policies/RPCs and makes the attachment bucket private. It is intentionally deferred because applying it before the new frontend and functions are live would interrupt chat. If no non-production Supabase project is available, stop before testing against production and request explicit approval; do not create a paid Supabase branch or change production just to complete verification.
+1. Use a separate **non-production Supabase project**. Apply the migrations currently in `supabase/migrations` there (Phase 1 and attachment-cleanup coordination).
+2. Deploy `chat-start`, `chat-message`, `chat-read`, and `chat-attachments` to that non-production project.
+3. Point Vercel Preview environment variables at that same non-production project, deploy the frontend preview, and verify guest start, polling, text messages, guest/staff uploads and downloads, expired sessions, and cleanup. Do not assume a Vercel Preview deployment is isolated: check its Supabase URL and keys first.
 
-**Do not apply Phase 2 to production without explicit approval.**
+### Production rollout — only after staging passes and you explicitly approve
+
+4. Apply the additive migrations in `supabase/migrations` to production while the legacy frontend is still live.
+5. Deploy the four Edge Functions to production, then deploy the updated frontend.
+6. Verify guest and staff chat against production. Only after that, move `20261210090000_secure_guest_support_chat_cleanup.sql` into `supabase/migrations/` and run `supabase db push`.
+7. Re-run security advisors and production smoke tests.
+
+Phase 2 removes legacy public chat policies/RPCs and makes the attachment bucket private. It is intentionally deferred because applying it before the new frontend and functions are live would interrupt chat. If no non-production Supabase project is available, stop and ask before testing against production; do not create a paid Supabase branch or change production just to complete verification.
+
+**Do not deploy or apply migrations to production without explicit approval.**
