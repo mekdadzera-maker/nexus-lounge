@@ -32,6 +32,6 @@ jobs:
           deno-version: v2.x
       - name: Check Supabase Edge Functions
         run: |
-          deno check --no-lock supabase/functions/chat-start/index.ts
-          deno check --no-lock supabase/functions/chat-message/index.ts
-          deno check --no-lock supabase/functions/chat-attachments/index.ts
+          deno check --node-modules-dir=auto --no-lock supabase/functions/chat-start/index.ts
+          deno check --node-modules-dir=auto --no-lock supabase/functions/chat-message/index.ts
+          deno check --node-modules-dir=auto --no-lock supabase/functions/chat-attachments/index.ts
