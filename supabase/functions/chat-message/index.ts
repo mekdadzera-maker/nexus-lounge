@@ -59,51 +59,7 @@ Deno.serve(async (req) => {
       }
     } else {
       const validPath = typeof fileUrl === "string" &&
-        new RegExp(`^${roomId}/[0-9a-f-]{36}-[A-Za-z0-9._-]{0,180}import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { Ratelimit } from "npm:@upstash/ratelimit@2.2.4";
-import { Redis } from "npm:@upstash/redis@1.41.1";
-
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-
-const json = (body: unknown, status = 200, extraHeaders: Record<string, string> = {}) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { ...cors, "Content-Type": "application/json", ...extraHeaders },
-  });
-
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
-
-  try {
-    const url = Deno.env.get("SUPABASE_URL");
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    const redisUrl = Deno.env.get("UPSTASH_REDIS_REST_URL");
-    const redisToken = Deno.env.get("UPSTASH_REDIS_REST_TOKEN");
-    if (!url || !serviceKey || !redisUrl || !redisToken) {
-      console.error("chat-message is missing required server environment variables");
-      return json({ error: "service_not_configured" }, 503);
-    }
-
-    const body = await req.json();
-    const roomId = typeof body?.room_id === "string" ? body.room_id : "";
-    const token = typeof body?.token === "string" ? body.token : "";
-    const message = typeof body?.text === "string" ? body.text : "";
-    const type = body?.type ?? "text";
-    const fileUrl = body?.file_url ?? null;
-    const fileName = body?.file_name ?? null;
-    const fileMime = body?.file_mime ?? null;
-
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(roomId) ||
-        token.length < 40 || token.length > 128) {
-      return json({ error: "unauthorized" }, 401);
-    }
-, "i").test(fileUrl);
+        new RegExp(`^${roomId}/[0-9a-f-]{36}-[A-Za-z0-9._-]{0,180}$`, "i").test(fileUrl);
       const validName = typeof fileName === "string" &&
         fileName.length > 0 && fileName.length <= 180;
       const validMime = typeof fileMime === "string" && allowedMimes.includes(fileMime);
