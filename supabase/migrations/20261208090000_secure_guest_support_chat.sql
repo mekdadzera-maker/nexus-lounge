@@ -8,7 +8,8 @@
 create table if not exists public.chat_guest_sessions (
   room_id uuid primary key references public.chat_rooms(id) on delete cascade,
   token text not null unique,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default (now() + interval '30 days')
 );
 alter table public.chat_guest_sessions enable row level security;
 revoke all on table public.chat_guest_sessions from public, anon, authenticated;
@@ -52,7 +53,7 @@ as $function$
 begin
   if p_token is null or not exists (
     select 1 from public.chat_guest_sessions
-    where room_id = p_room and token = p_token
+    where room_id = p_room and token = p_token and expires_at > pg_catalog.now()
   ) then
     raise exception 'unauthorized';
   end if;
@@ -82,7 +83,7 @@ as $function$
 begin
   if p_token is null or not exists (
     select 1 from public.chat_guest_sessions
-    where room_id = p_room and token = p_token
+    where room_id = p_room and token = p_token and expires_at > pg_catalog.now()
   ) then
     raise exception 'unauthorized';
   end if;
