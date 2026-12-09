@@ -72,8 +72,8 @@ $migration$;
 
 alter table public.chat_rooms drop column if exists guest_session_token;
 
-revoke all privileges on table public.chat_rooms from anon, authenticated;
-revoke all privileges on table public.support_messages from anon, authenticated;
+revoke all privileges on table public.chat_rooms from public, anon, authenticated;
+revoke all privileges on table public.support_messages from public, anon, authenticated;
 grant select on table public.chat_rooms to authenticated;
 grant update (is_unread_by_admin, last_message_at, last_message_preview)
   on table public.chat_rooms to authenticated;
