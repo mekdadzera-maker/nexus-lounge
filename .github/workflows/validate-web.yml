@@ -24,6 +24,8 @@ jobs:
         run: npm ci
       - name: Typecheck
         run: npm run typecheck
+      - name: Security regression tests
+        run: npm run test:security
       - name: Build web app
         run: npm run build
       - name: Set up Deno
