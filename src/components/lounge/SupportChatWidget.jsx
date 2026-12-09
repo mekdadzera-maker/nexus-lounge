@@ -73,6 +73,7 @@ export default function SupportChatWidget() {
       }
       turnstileWidgetRef.current = window.turnstile.render(turnstileRef.current, {
         sitekey: siteKey,
+        action: "guest_chat_start",
         callback: (token) => {
           setTurnstileToken(token);
           setNotice("");
