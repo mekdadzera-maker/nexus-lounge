@@ -129,7 +129,7 @@ test("attachment cleanup is serialized against message linking", () => {
   assert.ok(cleanupMigration.includes("pg_advisory_xact_lock"));
   assert.ok(cleanupMigration.includes("attachment cleanup already requested"));
   assert.ok(cleanupMigration.includes("on conflict (room_id, object_path) do nothing"));
-  assert.ok(attachmentFunction.includes('admin.rpc(\n          "chat_request_attachment_cleanup"'));
+  assert.match(attachmentFunction, /admin\\.rpc\\(\\s*"chat_request_attachment_cleanup"/);
   assert.ok(attachmentFunction.includes('else if (rateLimitKind === "staff")'), "staff uploads must retain safe orphan cleanup");
   assert.ok(attachmentFunction.includes('.select("id").eq("chat_room_id", room_id).eq("file_url", path)'), "staff cleanup must verify the current room and object path");
 });
