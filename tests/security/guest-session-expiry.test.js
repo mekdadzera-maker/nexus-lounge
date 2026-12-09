@@ -19,6 +19,10 @@ const guestWidget = await readFile(
   new URL("../../src/components/lounge/SupportChatWidget.jsx", import.meta.url),
   "utf8",
 );
+const staffWidget = await readFile(
+  new URL("../../src/components/admin/SupportHub.jsx", import.meta.url),
+  "utf8",
+);
 
 const messageFunction = await readFile(
   new URL("../../supabase/functions/chat-message/index.ts", import.meta.url),
@@ -128,6 +132,7 @@ test("guest and staff attachments are verified against their declared MIME signa
       (mime === "audio/mp4" && helperSource.includes('case "audio/mp4":')));
   }
   assert.ok(helperSource.includes('includes("webm")'), "WebM must declare its EBML DocType");
+  assert.ok(helperSource.includes('mime.split(";")[0].trim().toLowerCase()'), "MIME parameters must be normalized");
   assert.ok(messageFunction.includes('.from("chat-attachments")\n        .download(fileUrl)'));
   assert.ok(messageFunction.includes("uploadedFile.size > 10 * 1024 * 1024"));
   assert.ok(messageFunction.includes("if (!hasValidAttachmentSignature(fileBytes, fileMime))"));
@@ -252,5 +257,18 @@ test("guest chat responses containing tokens or signed URLs are never cached", (
     ["chat-attachments", attachmentFunction],
   ]) {
     assert.ok(source.includes('"Cache-Control": "no-store"'), `${name} must disable response caching`);
+  }
+});
+
+
+test("guest and staff uploads normalize MediaRecorder MIME parameters", () => {
+  for (const [name, source] of [["guest", guestWidget], ["staff", staffWidget]]) {
+    const uploadStart = source.indexOf("const uploadAndSend");
+    const uploadEnd = source.indexOf("const onPickFile", uploadStart);
+    const uploadFlow = source.slice(uploadStart, uploadEnd);
+    assert.ok(uploadFlow.includes('file.type || "").split(";")[0].trim().toLowerCase()'), `${name} uploads must normalize codec parameters`);
+    assert.ok(uploadFlow.includes("mime_type: mimeType"));
+    assert.ok(uploadFlow.includes("contentType: mimeType"));
+    assert.ok(uploadFlow.includes("file_mime: mimeType"));
   }
 });
