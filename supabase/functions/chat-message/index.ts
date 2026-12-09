@@ -50,6 +50,34 @@ async function readBodyLimited(req: Request, maxBytes: number): Promise<string |
   return new TextDecoder().decode(body);
 }
 
+function hasValidFileSignature(bytes: Uint8Array, mime: string): boolean {
+  const startsWith = (...signature: number[]) =>
+    signature.every((value, index) => bytes[index] === value);
+
+  switch (mime) {
+    case "image/jpeg":
+      return startsWith(0xff, 0xd8, 0xff);
+    case "image/png":
+      return startsWith(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+    case "image/webp":
+      return bytes.length >= 12 &&
+        startsWith(0x52, 0x49, 0x46, 0x46) &&
+        bytes[8] === 0x57 && bytes[9] === 0x45 &&
+        bytes[10] === 0x42 && bytes[11] === 0x50;
+    case "application/pdf":
+      return startsWith(0x25, 0x50, 0x44, 0x46, 0x2d);
+    case "audio/webm":
+      return startsWith(0x1a, 0x45, 0xdf, 0xa3);
+    case "audio/mp4":
+    case "audio/m4a":
+      return bytes.length >= 12 &&
+        bytes[4] === 0x66 && bytes[5] === 0x74 &&
+        bytes[6] === 0x79 && bytes[7] === 0x70;
+    default:
+      return false;
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -119,6 +147,23 @@ Deno.serve(async (req) => {
       .select("room_id").eq("room_id", roomId).eq("token", token)
       .gt("expires_at", new Date().toISOString()).maybeSingle();
     if (!session) return json({ error: "unauthorized" }, 401);
+
+    if (type !== "text") {
+      const { data: uploadedFile, error: downloadError } = await admin.storage
+        .from("chat-attachments")
+        .download(fileUrl);
+      if (downloadError || !uploadedFile) {
+        console.error("Unable to verify uploaded attachment:", downloadError?.message);
+        return json({ error: "invalid_attachment" }, 400);
+      }
+      if (uploadedFile.size === 0 || uploadedFile.size > 10 * 1024 * 1024) {
+        return json({ error: "invalid_attachment" }, 400);
+      }
+      const fileBytes = new Uint8Array(await uploadedFile.arrayBuffer());
+      if (!hasValidFileSignature(fileBytes, fileMime)) {
+        return json({ error: "invalid_attachment" }, 400);
+      }
+    }
 
     // Enforce the limit server-side. The guest cannot bypass it by calling chat_send directly:
     // the migration grants that RPC only to service_role.
