@@ -120,3 +120,21 @@ test("guest and staff attachments are verified against their declared MIME signa
   const signedUrl = attachmentFunction.indexOf('.createSignedUrl(objectPath, 120)');
   assert.ok(linkedMessageCheck !== -1 && staffDownloadCheck > linkedMessageCheck && signedUrl > staffDownloadCheck);
 });
+
+
+test("attachment cleanup is serialized against message linking", () => {
+  assert.ok(cleanupMigration.includes("chat_attachment_cleanup_requests"));
+  assert.ok(cleanupMigration.includes("chat_request_attachment_cleanup"));
+  assert.ok(cleanupMigration.includes("pg_advisory_xact_lock"));
+  assert.ok(cleanupMigration.includes("attachment cleanup already requested"));
+  assert.ok(cleanupMigration.includes("on conflict (room_id, object_path) do nothing"));
+  assert.ok(attachmentFunction.includes('admin.rpc(\n        "chat_request_attachment_cleanup"'));
+  assert.ok(!attachmentFunction.includes('select("id").eq("chat_room_id", room_id).eq("file_url", path)'));
+});
+
+test("guest message rate limit runs before attachment storage download", () => {
+  const rateLimit = messageFunction.indexOf("const limiter = new Ratelimit(");
+  const download = messageFunction.indexOf(".download(fileUrl)");
+  const send = messageFunction.indexOf('admin.rpc("chat_send"');
+  assert.ok(rateLimit !== -1 && download > rateLimit && send > download);
+});
