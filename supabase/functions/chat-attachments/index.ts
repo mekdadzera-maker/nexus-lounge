@@ -171,7 +171,6 @@ Deno.serve(async (req) => {
       }
     // Upload authorization is rate-limited independently from downloads.
     // Guest limits are per room; staff limits are per authenticated user.
-    if (action === "create-upload") {
       const redisUrl = Deno.env.get("UPSTASH_REDIS_REST_URL");
       const redisToken = Deno.env.get("UPSTASH_REDIS_REST_TOKEN");
       if (!redisUrl || !redisToken || !rateLimitKind || !rateLimitIdentity) {
@@ -206,8 +205,6 @@ Deno.serve(async (req) => {
           },
         });
       }
-    }
-
 
       const safeName = filename.trim().replace(/[^a-zA-Z0-9._-]/g, "_") || "attachment";
       const objectPath = `${room_id}/${crypto.randomUUID()}-${safeName}`;
