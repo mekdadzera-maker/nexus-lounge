@@ -118,6 +118,18 @@ begin
     end if;
   end if;
 
+  if p_type <> 'text' then
+    perform pg_catalog.pg_advisory_xact_lock(
+      pg_catalog.hashtextextended(p_room::text || ':' || p_file_url, 0)
+    );
+    if exists (
+      select 1 from public.chat_attachment_cleanup
+      where object_path = p_file_url and room_id = p_room
+    ) then
+      raise exception 'attachment cleanup already claimed';
+    end if;
+  end if;
+
   insert into public.support_messages
     (chat_room_id, sender_role, message_text, message_type, file_url, file_name, file_mime)
   values
