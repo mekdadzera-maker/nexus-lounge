@@ -28,16 +28,8 @@ const readFunction = await readFile(
   new URL("../../supabase/functions/chat-read/index.ts", import.meta.url),
   "utf8",
 );
-const readFunction = await readFile(
-  new URL("../../supabase/functions/chat-read/index.ts", import.meta.url),
-  "utf8",
-);
 const attachmentFunction = await readFile(
   new URL("../../supabase/functions/chat-attachments/index.ts", import.meta.url),
-  "utf8",
-);
-const widgetSource = await readFile(
-  new URL("../../src/components/lounge/SupportChatWidget.jsx", import.meta.url),
   "utf8",
 );
 const attachmentValidation = await readFile(
@@ -222,8 +214,8 @@ test("guest message reads are authenticated and rate limited through chat-read",
   assert.ok(lookup !== -1 && expiry > lookup && limiter > expiry && rpc > limiter);
   assert.ok(readFunction.includes('prefix: "nexus-lounge:guest-chat-read"'));
   assert.ok(readFunction.includes('Ratelimit.slidingWindow(60, "1 m")'));
-  assert.ok(widgetSource.includes('supabase.functions.invoke("chat-read"'));
-  assert.ok(!widgetSource.includes('supabase.rpc("chat_get_messages"'));
+  assert.ok(guestWidget.includes('supabase.functions.invoke("chat-read"'));
+  assert.ok(!guestWidget.includes('supabase.rpc("chat_get_messages"'));
   assert.ok(migration.includes("grant execute on function public.chat_get_messages(uuid, text) to service_role"));
 });
 
@@ -237,15 +229,4 @@ test("all guest token checks use a one-way hash instead of storing bearer secret
 });
 
 
-test("guest message reads require the rate-limited Edge Function", () => {
-  assert.ok(migration.includes("grant execute on function public.chat_get_messages(uuid, text) to service_role"));
-  assert.ok(!migration.includes("grant execute on function public.chat_get_messages(uuid, text) to anon, authenticated"));
-  assert.ok(readFunction.includes('prefix: "nexus-lounge:guest-chat-read"'));
-  assert.ok(readFunction.includes('Ratelimit.slidingWindow(60, "1 m")'));
-  assert.ok(readFunction.includes('.eq("token_hash", await hashGuestToken(token))'));
-  const limiter = readFunction.indexOf("const limiter = new Ratelimit(");
-  const rpc = readFunction.indexOf('admin.rpc("chat_get_messages"');
-  assert.ok(limiter !== -1 && rpc > limiter);
-  assert.ok(guestWidget.includes('supabase.functions.invoke("chat-read"'));
-  assert.ok(!guestWidget.includes('supabase.rpc("chat_get_messages"'));
-});
+
