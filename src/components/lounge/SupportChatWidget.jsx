@@ -195,12 +195,21 @@ export default function SupportChatWidget() {
     setSending(true);
     setNotice("");
     try {
-      const { error } = await supabase.rpc("chat_send", { p_room: roomId, p_token: sessionToken, p_text: content });
+      const { error } = await supabase.functions.invoke("chat-message", {
+        body: { room_id: roomId, token: sessionToken, text: content },
+      });
       if (error) throw error;
       setText("");
       loadRef.current?.();
     } catch (error) {
-      setNotice(error?.message || "Message wasn't sent. Please try again.");
+      const status = error?.context?.status;
+      if (status === 429) {
+        setNotice("You're sending messages too quickly. Please wait a moment and try again.");
+      } else if (status === 503) {
+        setNotice("Messaging is temporarily unavailable. Please try again shortly.");
+      } else {
+        setNotice(error?.message || "Message wasn't sent. Please try again.");
+      }
     } finally {
       setSending(false);
     }
@@ -227,19 +236,28 @@ export default function SupportChatWidget() {
         .uploadToSignedUrl(signed.path, signed.token, file, { contentType: file.type });
       if (upErr) throw upErr;
       const caption = kind === "audio" ? "🎤 Voice message" : `📎 ${file.name}`;
-      const { error: sendErr } = await supabase.rpc("chat_send", {
-        p_room: roomId,
-        p_token: sessionToken,
-        p_text: caption,
-        p_type: kind,
-        p_file_url: signed.path,
-        p_file_name: file.name,
-        p_file_mime: file.type,
+      const { error: sendErr } = await supabase.functions.invoke("chat-message", {
+        body: {
+          room_id: roomId,
+          token: sessionToken,
+          text: caption,
+          type: kind,
+          file_url: signed.path,
+          file_name: file.name,
+          file_mime: file.type,
+        },
       });
       if (sendErr) throw sendErr;
       loadRef.current?.();
     } catch (error) {
-      setNotice(error?.message || "Attachment couldn't be sent. Please try again.");
+      const status = error?.context?.status;
+      if (status === 429) {
+        setNotice("You're sending messages too quickly. Please wait a moment and try again.");
+      } else if (status === 503) {
+        setNotice("Messaging is temporarily unavailable. Please try again shortly.");
+      } else {
+        setNotice(error?.message || "Attachment couldn't be sent. Please try again.");
+      }
     } finally {
       setUploading(false);
     }
