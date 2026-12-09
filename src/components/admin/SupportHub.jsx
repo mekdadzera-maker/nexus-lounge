@@ -145,20 +145,21 @@ export default function SupportHub() {
     let uploadedPath = "";
     try {
       if (file.size > 10 * 1024 * 1024) throw new Error("Attachment exceeds 10 MB.");
+      const mimeType = (file.type || "").split(";")[0].trim().toLowerCase();
       const allowedTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf", "audio/webm", "audio/mp4", "audio/m4a"];
-      if (!allowedTypes.includes(file.type)) throw new Error("This attachment type is not supported.");
+      if (!allowedTypes.includes(mimeType)) throw new Error("This attachment type is not supported.");
       const { data: signed, error: signError } = await supabase.functions.invoke("chat-attachments", {
         body: {
           action: "create-upload",
           room_id: selected.id,
           filename: file.name,
-          mime_type: file.type,
+          mime_type: mimeType,
           file_size: file.size,
         },
       });
       if (signError || !signed?.path || !signed?.token) throw signError || new Error("Unable to authorize upload.");
       const { error: upErr } = await supabase.storage.from("chat-attachments")
-        .uploadToSignedUrl(signed.path, signed.token, file, { contentType: file.type });
+        .uploadToSignedUrl(signed.path, signed.token, file, { contentType: mimeType });
       if (upErr) throw upErr;
       uploadedPath = signed.path;
       const caption = kind === "audio" ? "🎤 Voice message" : `📎 ${file.name}`;
@@ -169,7 +170,7 @@ export default function SupportHub() {
         message_type: kind,
         file_url: signed.path,
         file_name: file.name,
-        file_mime: file.type,
+        file_mime: mimeType,
       });
       if (messageError) throw messageError;
       await supabase.from("chat_rooms").update({ last_message_at: new Date().toISOString(), last_message_preview: caption.slice(0, 80) }).eq("id", selected.id);
