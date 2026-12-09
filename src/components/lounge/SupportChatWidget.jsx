@@ -28,6 +28,7 @@ export default function SupportChatWidget() {
   const chunksRef = useRef([]);
   const timerRef = useRef(null);
   const loadRef = useRef(null);
+  const pollInFlightRef = useRef(false);
   const sigRef = useRef("");
   const turnstileRef = useRef(null);
   const turnstileWidgetRef = useRef(null);
@@ -122,18 +123,25 @@ export default function SupportChatWidget() {
     if (!roomId || !sessionToken || !open) return;
     let cancelled = false;
     const loadMessages = async () => {
-      const { data } = await supabase.rpc("chat_get_messages", { p_room: roomId, p_token: sessionToken });
-      if (cancelled) return;
-      if (!data) {
-        setNotice("Couldn't load messages. Check your connection and try again.");
-        return;
-      }
-      setNotice("");
-      const sig = data.length + ":" + (data[data.length - 1]?.id || "");
-      if (sig !== sigRef.current) {
-        sigRef.current = sig;
-        setMessages(data);
-        scrollBottom();
+      if (pollInFlightRef.current) return;
+      pollInFlightRef.current = true;
+      try {
+        const { data, error } = await supabase.rpc("chat_get_messages", { p_room: roomId, p_token: sessionToken });
+        if (cancelled) return;
+        if (error || !data) {
+          console.error("Unable to load guest chat messages:", error);
+          setNotice("Couldn't load messages. Check your connection and try again.");
+          return;
+        }
+        setNotice("");
+        const sig = data.length + ":" + (data[data.length - 1]?.id || "");
+        if (sig !== sigRef.current) {
+          sigRef.current = sig;
+          setMessages(data);
+          scrollBottom();
+        }
+      } finally {
+        pollInFlightRef.current = false;
       }
     };
     loadRef.current = loadMessages;
