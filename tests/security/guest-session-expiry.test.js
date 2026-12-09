@@ -53,6 +53,7 @@ test("destructive guest-chat cleanup remains deferred until after frontend verif
   assert.ok(deferredCleanupMigration.includes("DEFERRED PHASE 2 MIGRATION"));
   assert.ok(deferredCleanupMigration.includes("drop policy if exists \"Anyone can view chat rooms\""));
   assert.ok(deferredCleanupMigration.includes("set public = false"));
+  assert.ok(deferredCleanupMigration.includes("from public, anon, authenticated"));
   assert.ok(deferredCleanupMigration.includes("drop function if exists public.chat_start(text)"));
   assert.ok(deferredCleanupMigration.includes("move this file into supabase/migrations"));
 });
