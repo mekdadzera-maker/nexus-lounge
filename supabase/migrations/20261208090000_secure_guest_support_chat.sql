@@ -1,7 +1,7 @@
 -- Phase 1: additive guest support chat upgrade.
 -- Apply while the existing production frontend is still live.
 -- This adds token-based RPCs without removing legacy RPCs/policies or changing
--- attachment visibility. Deploy the Edge Function and updated frontend next.
+-- attachment visibility. Deploy the Edge Functions and updated frontend next.
 -- Apply the cleanup migration only after the new frontend is verified.
 
 -- Store bearer secrets separately from staff-visible room rows.
@@ -128,12 +128,13 @@ end;
 $function$;
 
 -- Only the trusted chat-start Edge Function may create guest rooms.
--- It invokes this SECURITY DEFINER RPC using the service-role key.
 revoke all on function public.chat_start_secure(text) from public, anon, authenticated;
 grant execute on function public.chat_start_secure(text) to service_role;
 
--- Guest read/send RPCs remain callable with the per-room bearer token.
+-- Guest reads use their per-room bearer token. Guest writes go through the
+-- chat-message Edge Function, which enforces the Upstash rate limit.
 revoke all on function public.chat_get_messages(uuid, text) from public, anon, authenticated;
-revoke all on function public.chat_send(uuid, text, text, text, text, text, text) from public, anon, authenticated;
 grant execute on function public.chat_get_messages(uuid, text) to anon, authenticated;
-grant execute on function public.chat_send(uuid, text, text, text, text, text, text) to anon, authenticated;
+
+revoke all on function public.chat_send(uuid, text, text, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.chat_send(uuid, text, text, text, text, text, text) to service_role;
