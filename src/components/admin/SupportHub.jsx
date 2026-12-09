@@ -39,7 +39,10 @@ export default function SupportHub() {
   }, []);
 
   useEffect(() => {
-    if (!selected) return;
+    let active = true;
+    setMessages([]);
+    setBookings([]);
+    if (!selected) return () => { active = false; };
 
     const loadThread = async () => {
       const { data: msgs, error: messagesError } = await supabase
@@ -47,23 +50,32 @@ export default function SupportHub() {
         .select("*")
         .eq("chat_room_id", selected.id)
         .order("created_at", { ascending: true });
+      if (!active) return;
       if (messagesError) {
         console.error("Unable to load support messages:", messagesError);
         setMessages([]);
         return;
       }
-      setMessages(msgs || []);
+      // Merge rather than replace: a Realtime insert may arrive while this query is in flight.
+      setMessages((prev) => {
+        const merged = new Map((msgs || []).map((message) => [message.id, message]));
+        prev.forEach((message) => merged.set(message.id, message));
+        return [...merged.values()].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+      });
 
       const { error: roomUpdateError } = await supabase
         .from("chat_rooms")
         .update({ is_unread_by_admin: false })
         .eq("id", selected.id);
+      if (!active) return;
       if (roomUpdateError) console.error("Unable to mark support room as read:", roomUpdateError);
 
-      const { data: bks } = await supabase
+      const { data: bks, error: bookingsError } = await supabase
         .from("bookings")
         .select("*")
         .eq("full_name", selected.customer_name);
+      if (!active) return;
+      if (bookingsError) console.error("Unable to load customer bookings:", bookingsError);
       setBookings(bks || []);
       scrollBottom();
     };
@@ -72,12 +84,16 @@ export default function SupportHub() {
     const channel = supabase
       .channel(`messages_${selected.id}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "support_messages", filter: `chat_room_id=eq.${selected.id}` }, (payload) => {
+        if (!active) return;
         setMessages((prev) => (prev.some((m) => m.id === payload.new.id) ? prev : [...prev, payload.new]));
         scrollBottom();
       })
       .subscribe();
 
-    return () => { void supabase.removeChannel(channel); };
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
   }, [selected]);
 
   useEffect(() => () => stopRecording(), []);
