@@ -15,7 +15,9 @@ export function hasValidAttachmentSignature(bytes: Uint8Array, mime: string): bo
     case "application/pdf":
       return startsWith(0x25, 0x50, 0x44, 0x46, 0x2d);
     case "audio/webm":
-      return startsWith(0x1a, 0x45, 0xdf, 0xa3);
+      return bytes.length >= 4 &&
+        startsWith(0x1a, 0x45, 0xdf, 0xa3) &&
+        new TextDecoder().decode(bytes.subarray(0, 64)).includes("webm");
     case "audio/mp4":
     case "audio/m4a":
       return bytes.length >= 12 &&
