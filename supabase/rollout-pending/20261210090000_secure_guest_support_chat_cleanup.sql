@@ -3,7 +3,10 @@
 -- "supabase db push" cannot apply destructive cleanup before the new frontend
 -- and Edge Functions have been deployed and verified.
 -- After Phase 1 + attachment-cleanup coordination migrations are applied,
--- deploy and verify the new frontend and all four chat Edge Functions.
+-- deploy and verify the new frontend and all four chat Edge Functions against a
+-- non-production Supabase project. Do not assume Vercel Preview is isolated.
+-- If no non-production Supabase project is available, stop and request explicit
+-- approval before testing against production. Do not create a paid Supabase branch.
 -- Only then move this file into supabase/migrations using the version below
 -- and run the migration push. This migration removes legacy public access and
 -- makes chat-attachments private; it is not a rollback migration.
