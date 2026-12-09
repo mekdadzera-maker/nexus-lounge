@@ -197,7 +197,7 @@ test("chat-start rate limits Turnstile verification attempts using keyed IP iden
 
 
 test("all guest token checks use a one-way hash instead of storing bearer secrets", () => {
-  assert.ok(guestTokenHelper.includes('crypto.subtle.digest("SHA-256"'));
+  assert.match(guestTokenHelper, /crypto\\.subtle\\.digest\\(\\s*"SHA-256"/);
   assert.ok(messageFunction.includes('import { hashGuestToken } from "../_shared/guest-token.ts";'));
   assert.ok(messageFunction.includes('.eq("token_hash", await hashGuestToken(token))'));
   assert.ok(migration.includes("token_hash = encode(extensions.digest(convert_to(p_token, 'UTF8'), 'sha256'), 'hex')"));
