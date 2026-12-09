@@ -191,20 +191,31 @@ Deno.serve(async (req) => {
         return json({ error: "invalid_path" }, 400);
       }
 
-      // The database serializes cleanup against chat_send using the same
-      // transaction-scoped advisory lock. A tombstone prevents later linking.
-      if (rateLimitKind !== "guest" || typeof token !== "string") {
-        return json({ error: "guest_session_required" }, 401);
+      if (rateLimitKind === "guest" && typeof token === "string") {
+        // The database serializes guest cleanup against chat_send using the same
+        // transaction-scoped advisory lock. A tombstone prevents later linking.
+        const { data: cleanupAllowed, error: cleanupCheckError } = await admin.rpc(
+          "chat_request_attachment_cleanup",
+          { p_room: room_id, p_token: token, p_path: path },
+        );
+        if (cleanupCheckError) {
+          console.error("Unable to reserve attachment cleanup:", cleanupCheckError.message);
+          return json({ error: "cleanup_unavailable" }, 503);
+        }
+        if (!cleanupAllowed) return json({ error: "attachment_already_linked" }, 409);
+      } else if (rateLimitKind === "staff") {
+        // Staff messages are inserted directly through the authenticated Data API.
+        // Check linkage before deleting their failed upload.
+        const { data: attachment, error: lookupError } = await admin.from("support_messages")
+          .select("id").eq("chat_room_id", room_id).eq("file_url", path).maybeSingle();
+        if (lookupError) {
+          console.error("Unable to verify staff orphan attachment:", lookupError);
+          return json({ error: "cleanup_unavailable" }, 503);
+        }
+        if (attachment) return json({ error: "attachment_already_linked" }, 409);
+      } else {
+        return json({ error: "unauthorized" }, 401);
       }
-      const { data: cleanupAllowed, error: cleanupCheckError } = await admin.rpc(
-        "chat_request_attachment_cleanup",
-        { p_room: room_id, p_token: token, p_path: path },
-      );
-      if (cleanupCheckError) {
-        console.error("Unable to reserve attachment cleanup:", cleanupCheckError.message);
-        return json({ error: "cleanup_unavailable" }, 503);
-      }
-      if (!cleanupAllowed) return json({ error: "attachment_already_linked" }, 409);
 
       const { error: removeError } = await admin.storage.from("chat-attachments").remove([path]);
       if (removeError) {
