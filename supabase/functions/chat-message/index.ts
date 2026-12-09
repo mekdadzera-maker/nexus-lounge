@@ -5,7 +5,7 @@ import { Redis } from "npm:@upstash/redis@1.41.1";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-retry-count",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
