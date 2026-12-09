@@ -5,6 +5,7 @@
 -- Apply the cleanup migration only after the new frontend is verified.
 
 -- Store bearer secrets separately from staff-visible room rows.
+create extension if not exists pgcrypto with schema extensions;
 create table if not exists public.chat_guest_sessions (
   room_id uuid primary key references public.chat_rooms(id) on delete cascade,
   token_hash text not null unique,
