@@ -72,7 +72,8 @@ Deno.serve(async (req) => {
 
     const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
     const { data: session } = await admin.from("chat_guest_sessions")
-      .select("room_id").eq("room_id", roomId).eq("token", token).maybeSingle();
+      .select("room_id").eq("room_id", roomId).eq("token", token)
+      .gt("expires_at", new Date().toISOString()).maybeSingle();
     if (!session) return json({ error: "unauthorized" }, 401);
 
     // Enforce the limit server-side. The guest cannot bypass it by calling chat_send directly:
