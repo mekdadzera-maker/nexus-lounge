@@ -1,5 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { Ratelimit } from "npm:@upstash/ratelimit@2.2.4";
+import { Redis } from "npm:@upstash/redis@1.41.1";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -29,10 +31,16 @@ Deno.serve(async (req) => {
 
     // Guests prove possession of the per-room secret. Staff prove their Supabase identity and role.
     let authorized = false;
-    if (typeof token === "string" && token.length >= 40) {
+    let rateLimitIdentity = "";
+    let rateLimitKind: "guest" | "staff" | null = null;
+    if (typeof token === "string" && token.length >= 40 && token.length <= 128) {
       const { data: room } = await admin.from("chat_guest_sessions").select("room_id")
         .eq("room_id", room_id).eq("token", token).maybeSingle();
       authorized = !!room;
+      if (authorized) {
+        rateLimitIdentity = room_id;
+        rateLimitKind = "guest";
+      }
     }
     if (!authorized) {
       const authHeader = req.headers.get("Authorization") || "";
@@ -45,6 +53,10 @@ Deno.serve(async (req) => {
         if (user) {
           const { data: profile } = await admin.from("profiles").select("role").eq("id", user.id).maybeSingle();
           authorized = ["admin", "Admin", "staff", "Staff"].includes(profile?.role || "");
+          if (authorized) {
+            rateLimitIdentity = user.id;
+            rateLimitKind = "staff";
+          }
         }
       }
     }
@@ -53,6 +65,46 @@ Deno.serve(async (req) => {
     const { data: roomExists } = await admin.from("chat_rooms").select("id")
       .eq("id", room_id).maybeSingle();
     if (!roomExists) return json({ error: "room_not_found" }, 404);
+
+
+    // Upload authorization is rate-limited independently from downloads.
+    // Guest limits are per room; staff limits are per authenticated user.
+    if (action === "create-upload") {
+      const redisUrl = Deno.env.get("UPSTASH_REDIS_REST_URL");
+      const redisToken = Deno.env.get("UPSTASH_REDIS_REST_TOKEN");
+      if (!redisUrl || !redisToken || !rateLimitKind || !rateLimitIdentity) {
+        console.error("Attachment upload rate limiter is not configured");
+        return json({ error: "rate_limit_unavailable" }, 503);
+      }
+
+      const limiter = new Ratelimit({
+        redis: new Redis({ url: redisUrl, token: redisToken }),
+        limiter: rateLimitKind === "guest"
+          ? Ratelimit.slidingWindow(5, "15 m")
+          : Ratelimit.slidingWindow(30, "15 m"),
+        analytics: false,
+        prefix: `nexus-lounge:chat-attachment-upload:${rateLimitKind}`,
+      });
+
+      let limitResult: Awaited<ReturnType<typeof limiter.limit>>;
+      try {
+        limitResult = await limiter.limit(rateLimitIdentity);
+      } catch (error) {
+        console.error("Attachment upload rate limiter failed:", error);
+        return json({ error: "rate_limit_unavailable" }, 503);
+      }
+      if (!limitResult.success) {
+        const retryAfter = Math.max(1, Math.ceil((limitResult.reset - Date.now()) / 1000));
+        return new Response(JSON.stringify({ error: "rate_limit_exceeded" }), {
+          status: 429,
+          headers: {
+            ...cors,
+            "Content-Type": "application/json",
+            "Retry-After": String(retryAfter),
+          },
+        });
+      }
+    }
 
     if (action === "create-upload") {
       if (!Number.isSafeInteger(file_size) || file_size <= 0 || file_size > 10 * 1024 * 1024) {
