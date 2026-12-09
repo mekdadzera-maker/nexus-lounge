@@ -12,6 +12,41 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
+async function readBodyLimited(req: Request, maxBytes: number): Promise<string | null> {
+  const contentLength = req.headers.get("content-length");
+  if (contentLength && /^\\d+$/.test(contentLength) && Number(contentLength) > maxBytes) {
+    return null;
+  }
+  if (!req.body) return "";
+
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const body = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(body);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -26,7 +61,16 @@ Deno.serve(async (req) => {
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
 
   try {
-    const body = await req.json();
+    // Bound the raw request before JSON parsing to avoid parsing oversized payloads.
+    const rawBody = await readBodyLimited(req, 8192);
+    if (rawBody === null) return json({ error: "request_too_large" }, 413);
+
+    let body: any;
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      return json({ error: "invalid_request" }, 400);
+    }
     const { action, room_id, token, path, filename, mime_type, file_size } = body;
     if (typeof room_id !== "string" ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(room_id)) {
@@ -135,7 +179,7 @@ Deno.serve(async (req) => {
           !path.startsWith(`${room_id}/`) ||
           path.slice(room_id.length + 1).length === 0 ||
           path.slice(room_id.length + 1).includes("/") ||
-          path.includes("..") || path.includes("\\")) {
+          path.includes("..") || path.includes("\\\\")) {
         return json({ error: "invalid_path" }, 400);
       }
 
