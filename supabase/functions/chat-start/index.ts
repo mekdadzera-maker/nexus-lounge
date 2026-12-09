@@ -92,30 +92,6 @@ Deno.serve(async (req) => {
       return json({ error: "service_not_configured" }, 503);
     }
 
-    // Bound the raw request before JSON parsing to avoid parsing oversized payloads.
-    const rawBody = await readBodyLimited(req, 8192);
-    if (rawBody === null) return json({ error: "request_too_large" }, 413);
-
-    let parsedBody: unknown;
-    try {
-      parsedBody = JSON.parse(rawBody);
-    } catch {
-      return json({ error: "invalid_request" }, 400);
-    }
-    const body = parsedBody !== null && typeof parsedBody === "object" && !Array.isArray(parsedBody)
-      ? parsedBody as Record<string, unknown>
-      : {};
-
-    const name = typeof body.name === "string" ? body.name.trim() : "";
-    const turnstileToken = typeof body.turnstile_token === "string"
-      ? body.turnstile_token
-      : "";
-
-    if (!name || name.length > 60) return json({ error: "invalid_name" }, 400);
-    if (!turnstileToken || turnstileToken.length > 2048) {
-      return json({ error: "challenge_required" }, 400);
-    }
-
     // Apply a coarse per-IP attempt limit before contacting Turnstile. This
     // protects the verification endpoint from repeated invalid-token requests.
     const clientIp = getClientIp(req);
@@ -141,6 +117,32 @@ Deno.serve(async (req) => {
       const retryAfter = Math.max(1, Math.ceil((attemptLimit.reset - Date.now()) / 1000));
       return json({ error: "rate_limit_exceeded" }, 429, { "Retry-After": String(retryAfter) });
     }
+
+    // Bound the raw request before JSON parsing to avoid parsing oversized payloads.
+    const rawBody = await readBodyLimited(req, 8192);
+    if (rawBody === null) return json({ error: "request_too_large" }, 413);
+
+    let parsedBody: unknown;
+    try {
+      parsedBody = JSON.parse(rawBody);
+    } catch {
+      return json({ error: "invalid_request" }, 400);
+    }
+    const body = parsedBody !== null && typeof parsedBody === "object" && !Array.isArray(parsedBody)
+      ? parsedBody as Record<string, unknown>
+      : {};
+
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const turnstileToken = typeof body.turnstile_token === "string"
+      ? body.turnstile_token
+      : "";
+
+    if (!name || name.length > 60) return json({ error: "invalid_name" }, 400);
+    if (!turnstileToken || turnstileToken.length > 2048) {
+      return json({ error: "challenge_required" }, 400);
+    }
+
+
 
     // Verify the one-time challenge server-side. Do not trust client-side success.
     const verifyBody = new URLSearchParams({
