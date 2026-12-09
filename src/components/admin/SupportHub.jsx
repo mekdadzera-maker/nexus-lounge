@@ -23,9 +23,16 @@ export default function SupportHub() {
   const mediaRef = useRef(null);
   const chunksRef = useRef([]);
   const timerRef = useRef(null);
+  const roomsRequestRef = useRef(0);
 
   const loadRooms = async () => {
-    const { data } = await supabase.from("chat_rooms").select("*").order("last_message_at", { ascending: false }).limit(50);
+    const requestId = ++roomsRequestRef.current;
+    const { data, error } = await supabase.from("chat_rooms").select("*").order("last_message_at", { ascending: false }).limit(50);
+    if (requestId !== roomsRequestRef.current) return;
+    if (error) {
+      console.error("Unable to load support rooms:", error);
+      return;
+    }
     setRooms(data || []);
   };
 
