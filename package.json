@@ -10,7 +10,8 @@
     "lint": "eslint . --quiet",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc -p ./jsconfig.json",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:security": "node --test tests/security/*.test.js"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",
