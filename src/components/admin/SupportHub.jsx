@@ -79,8 +79,6 @@ export default function SupportHub() {
       setBookings(bks || []);
       scrollBottom();
     };
-    loadThread();
-
     const channel = supabase
       .channel(`messages_${selected.id}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "support_messages", filter: `chat_room_id=eq.${selected.id}` }, (payload) => {
@@ -88,7 +86,10 @@ export default function SupportHub() {
         setMessages((prev) => (prev.some((m) => m.id === payload.new.id) ? prev : [...prev, payload.new]));
         scrollBottom();
       })
-      .subscribe();
+      .subscribe((status) => {
+        // Start the initial query only after Realtime is subscribed, closing the missed-event gap.
+        if (status === "SUBSCRIBED" && active) loadThread();
+      });
 
     return () => {
       active = false;
