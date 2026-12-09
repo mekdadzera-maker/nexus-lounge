@@ -58,9 +58,17 @@ function getClientIp(req: Request): string | null {
   return ip;
 }
 
-async function hashIdentifier(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
+async function hashIdentifier(value: string, secret: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const digest = await crypto.subtle.sign(
+    "HMAC",
+    key,
     new TextEncoder().encode(value),
   );
   return Array.from(new Uint8Array(digest))
@@ -108,6 +116,32 @@ Deno.serve(async (req) => {
       return json({ error: "challenge_required" }, 400);
     }
 
+    // Apply a coarse per-IP attempt limit before contacting Turnstile. This
+    // protects the verification endpoint from repeated invalid-token requests.
+    const clientIp = getClientIp(req);
+    if (!clientIp) {
+      console.error("chat-start request did not include a usable Cloudflare client IP");
+      return json({ error: "client_ip_unavailable" }, 503);
+    }
+    const redis = new Redis({ url: upstashUrl, token: upstashToken });
+    const attemptLimiter = new Ratelimit({
+      redis,
+      limiter: Ratelimit.slidingWindow(30, "5 m"),
+      analytics: false,
+      prefix: "nexus-lounge:guest-chat-start-attempt",
+    });
+    let attemptLimit: Awaited<ReturnType<typeof attemptLimiter.limit>>;
+    try {
+      attemptLimit = await attemptLimiter.limit(await hashIdentifier(clientIp, serviceRoleKey));
+    } catch (error) {
+      console.error("Guest chat attempt limiter unavailable:", error);
+      return json({ error: "rate_limit_unavailable" }, 503);
+    }
+    if (!attemptLimit.success) {
+      const retryAfter = Math.max(1, Math.ceil((attemptLimit.reset - Date.now()) / 1000));
+      return json({ error: "rate_limit_exceeded" }, 429, { "Retry-After": String(retryAfter) });
+    }
+
     // Verify the one-time challenge server-side. Do not trust client-side success.
     const verifyBody = new URLSearchParams({
       secret: turnstileSecret,
@@ -129,17 +163,8 @@ Deno.serve(async (req) => {
       return json({ error: "challenge_failed" }, 403);
     }
 
-    const clientIp = getClientIp(req);
-    if (!clientIp) {
-      console.error("chat-start request did not include a usable Cloudflare client IP");
-      return json({ error: "client_ip_unavailable" }, 503);
-    }
-
-    // Apply the per-IP quota only after a valid Turnstile challenge, so failed or forged
-    // challenge requests cannot consume another visitor's quota.
-    // Five guest-chat creation attempts per IP per 15-minute sliding window.
-    // Fail closed if Redis is unavailable so the limiter cannot be bypassed.
-    const redis = new Redis({ url: upstashUrl, token: upstashToken });
+    // Apply the stricter creation quota only after a valid Turnstile challenge.
+    // Five guest-chat creations per IP per 15-minute sliding window.
     const limiter = new Ratelimit({
       redis,
       limiter: Ratelimit.slidingWindow(5, "15 m"),
@@ -148,7 +173,7 @@ Deno.serve(async (req) => {
     });
     let rateLimit: Awaited<ReturnType<typeof limiter.limit>>;
     try {
-      rateLimit = await limiter.limit(await hashIdentifier(clientIp));
+      rateLimit = await limiter.limit(await hashIdentifier(clientIp, serviceRoleKey));
     } catch (error) {
       console.error("Guest chat rate limiter unavailable:", error);
       return json({ error: "rate_limit_unavailable" }, 503);
