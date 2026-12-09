@@ -1,5 +1,6 @@
--- Serialize attachment cleanup against message creation so a concurrent
--- cleanup cannot delete a file just as it becomes linked to a message.
+-- Additive attachment-cleanup coordination. Apply with Phase 1 before
+-- deploying the new chat Edge Functions. The destructive public-access cleanup
+-- remains deferred in supabase/rollout-pending until end-to-end verification.
 
 create table if not exists public.chat_attachment_cleanup_requests (
   room_id uuid not null,
