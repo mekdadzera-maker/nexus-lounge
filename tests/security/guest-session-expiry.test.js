@@ -73,3 +73,15 @@ test("all guest chat endpoints cap raw request bodies before JSON parsing", () =
     assert.match(source, /request_too_large/, `${name} must reject oversized bodies`);
   }
 });
+
+
+test("attachment cleanup and downloads reject unsafe room object paths", () => {
+  assert.match(
+    attachmentFunction,
+    /function isValidRoomObjectPath\(path: unknown, roomId: string\): path is string/,
+  );
+  assert.match(attachmentFunction, /!filename\.includes\("\\\\\\\\"\)/);
+  assert.match(attachmentFunction, /!filename\.includes\("\.\."\)/);
+  assert.match(attachmentFunction, /if \(!isValidRoomObjectPath\(path, room_id\)\)/);
+  assert.match(attachmentFunction, /if \(!isValidRoomObjectPath\(objectPath, room_id\)\)/);
+});
