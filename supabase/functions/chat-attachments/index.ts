@@ -47,6 +47,17 @@ async function readBodyLimited(req: Request, maxBytes: number): Promise<string |
   return new TextDecoder().decode(body);
 }
 
+function isValidRoomObjectPath(path: unknown, roomId: string): path is string {
+  if (typeof path !== "string" || path.length > 260 || !path.startsWith(`${roomId}/`)) {
+    return false;
+  }
+  const filename = path.slice(roomId.length + 1);
+  return filename.length > 0 &&
+    !filename.includes("/") &&
+    !filename.includes("\\") &&
+    !filename.includes("..");
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -175,11 +186,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === "cleanup-upload") {
-      if (typeof path !== "string" || path.length > 260 ||
-          !path.startsWith(`${room_id}/`) ||
-          path.slice(room_id.length + 1).length === 0 ||
-          path.slice(room_id.length + 1).includes("/") ||
-          path.includes("..") || path.includes("\\\\")) {
+      if (!isValidRoomObjectPath(path, room_id)) {
         return json({ error: "invalid_path" }, 400);
       }
 
@@ -208,7 +215,7 @@ Deno.serve(async (req) => {
       // Phase 2 converts this database value to a bucket-relative path.
       const legacyPrefix = `${url}/storage/v1/object/public/chat-attachments/`;
       const objectPath = path.startsWith(legacyPrefix) ? path.slice(legacyPrefix.length) : path;
-      if (!objectPath.startsWith(`${room_id}/`) || objectPath.includes("..") || objectPath.length > 260) {
+      if (!isValidRoomObjectPath(objectPath, room_id)) {
         return json({ error: "invalid_path" }, 400);
       }
       // Only sign objects actually referenced by a message in this room.
