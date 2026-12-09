@@ -10,6 +10,10 @@ const cleanupMigration = await readFile(
   new URL("../../supabase/migrations/20261209120000_secure_guest_attachment_cleanup.sql", import.meta.url),
   "utf8",
 );
+const deferredCleanupMigration = await readFile(
+  new URL("../../supabase/rollout-pending/20261210090000_secure_guest_support_chat_cleanup.sql", import.meta.url),
+  "utf8",
+);
 
 const startFunction = await readFile(
   new URL("../../supabase/functions/chat-start/index.ts", import.meta.url),
@@ -44,6 +48,14 @@ const guestTokenHelper = await readFile(
   new URL("../../supabase/functions/_shared/guest-token.ts", import.meta.url),
   "utf8",
 );
+
+test("destructive guest-chat cleanup remains deferred until after frontend verification", () => {
+  assert.ok(deferredCleanupMigration.includes("DEFERRED PHASE 2 MIGRATION"));
+  assert.ok(deferredCleanupMigration.includes("drop policy if exists \"Anyone can view chat rooms\""));
+  assert.ok(deferredCleanupMigration.includes("set public = false"));
+  assert.ok(deferredCleanupMigration.includes("drop function if exists public.chat_start(text)"));
+  assert.ok(deferredCleanupMigration.includes("move this file into supabase/migrations"));
+});
 
 test("guest sessions receive a 30-day expiry, including existing tables", () => {
   assert.match(migration, /expires_at timestamptz not null default \(now\(\) \+ interval '30 days'\)/i);
