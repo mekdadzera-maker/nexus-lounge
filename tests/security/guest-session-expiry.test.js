@@ -32,10 +32,6 @@ const guestTokenHelper = await readFile(
   new URL("../../supabase/functions/_shared/guest-token.ts", import.meta.url),
   "utf8",
 );
-const guestTokenHelper = await readFile(
-  new URL("../../supabase/functions/_shared/guest-token.ts", import.meta.url),
-  "utf8",
-);
 
 test("guest sessions receive a 30-day expiry, including existing tables", () => {
   assert.match(migration, /expires_at timestamptz not null default \(now\(\) \+ interval '30 days'\)/i);
