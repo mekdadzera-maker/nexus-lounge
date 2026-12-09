@@ -1,5 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { Ratelimit } from "npm:@upstash/ratelimit@2.2.4";
+import { Redis } from "npm:@upstash/redis@1.41.1";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -7,11 +9,29 @@ const cors = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const json = (body: unknown, status = 200) =>
+const json = (body: unknown, status = 200, extraHeaders: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { ...cors, "Content-Type": "application/json" },
+    headers: { ...cors, "Content-Type": "application/json", ...extraHeaders },
   });
+
+function getClientIp(req: Request): string | null {
+  // Supabase's hosted function endpoint is served through Cloudflare.
+  // Do not fall back to x-forwarded-for: callers can supply spoofed entries.
+  const ip = req.headers.get("cf-connecting-ip")?.trim();
+  if (!ip || ip.length > 64 || /[\\s,]/.test(ip)) return null;
+  return ip;
+}
+
+async function hashIdentifier(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value),
+  );
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -22,9 +42,42 @@ Deno.serve(async (req) => {
     const expectedHostname = Deno.env.get("TURNSTILE_EXPECTED_HOSTNAME");
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (!turnstileSecret || !expectedHostname || !supabaseUrl || !serviceRoleKey) {
+    const upstashUrl = Deno.env.get("UPSTASH_REDIS_REST_URL");
+    const upstashToken = Deno.env.get("UPSTASH_REDIS_REST_TOKEN");
+    if (!turnstileSecret || !expectedHostname || !supabaseUrl || !serviceRoleKey || !upstashUrl || !upstashToken) {
       console.error("chat-start is missing required server environment variables");
       return json({ error: "service_not_configured" }, 503);
+    }
+
+    const clientIp = getClientIp(req);
+    if (!clientIp) {
+      console.error("chat-start request did not include a usable Cloudflare client IP");
+      return json({ error: "client_ip_unavailable" }, 503);
+    }
+
+    // Five guest-chat creation attempts per IP per 15-minute sliding window.
+    // Fail closed if Redis is unavailable so the limiter cannot be bypassed.
+    const redis = new Redis({ url: upstashUrl, token: upstashToken });
+    const limiter = new Ratelimit({
+      redis,
+      limiter: Ratelimit.slidingWindow(5, "15 m"),
+      analytics: false,
+      prefix: "nexus-lounge:guest-chat-start",
+    });
+    let rateLimit;
+    try {
+      rateLimit = await limiter.limit(await hashIdentifier(clientIp));
+    } catch (error) {
+      console.error("Guest chat rate limiter unavailable:", error);
+      return json({ error: "rate_limit_unavailable" }, 503);
+    }
+    if (!rateLimit.success) {
+      const retryAfter = Math.max(1, Math.ceil((rateLimit.reset - Date.now()) / 1000));
+      return json(
+        { error: "rate_limit_exceeded" },
+        429,
+        { "Retry-After": String(retryAfter) },
+      );
     }
 
     const body = await req.json();
