@@ -146,6 +146,7 @@ test("guest and staff attachments are verified against their declared MIME signa
   }
   assert.ok(helperSource.includes('includes("webm")'), "WebM must declare its EBML DocType");
   assert.ok(helperSource.includes('mime.split(";")[0].trim().toLowerCase()'), "MIME parameters must be normalized");
+  assert.ok(helperSource.includes('if (typeof mime !== "string") return false;'), "missing MIME metadata must fail closed");
   assert.ok(messageFunction.includes('.from("chat-attachments")\n        .download(fileUrl)'));
   assert.ok(messageFunction.includes("uploadedFile.size > 10 * 1024 * 1024"));
   assert.ok(messageFunction.includes("if (!hasValidAttachmentSignature(fileBytes, fileMime))"));
