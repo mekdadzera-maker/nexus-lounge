@@ -170,9 +170,10 @@ test("attachment cleanup and download verification are rate limited before stora
 
 test("chat-start rate limits Turnstile verification attempts using keyed IP identifiers", () => {
   const attemptLimiter = startFunction.indexOf("const attemptLimiter = new Ratelimit(");
+  const bodyRead = startFunction.indexOf("readBodyLimited(req, 8192)");
   const turnstile = startFunction.indexOf("https://challenges.cloudflare.com/turnstile/v0/siteverify");
   const creationLimiter = startFunction.indexOf("const limiter = new Ratelimit(", attemptLimiter + 1);
-  assert.ok(attemptLimiter !== -1 && turnstile > attemptLimiter);
+  assert.ok(attemptLimiter !== -1 && bodyRead > attemptLimiter && turnstile > bodyRead);
   assert.ok(creationLimiter > turnstile, "the stricter creation quota must remain after Turnstile verification");
   assert.ok(startFunction.includes('prefix: "nexus-lounge:guest-chat-start-attempt"'));
   assert.ok(startFunction.includes('limiter: Ratelimit.slidingWindow(30, "5 m")'));
