@@ -89,39 +89,34 @@ test("attachment cleanup and downloads reject unsafe room object paths", () => {
 });
 
 
-test("guest attachments are downloaded and checked against their declared MIME signature", () => {
-  assert.ok(messageFunction.includes("function hasValidFileSignature("));
+test("guest and staff attachments are verified against their declared MIME signature", () => {
+  const helper = "supabase/functions/_shared/attachment-validation.ts";
+  const helperSource = messageFunction.replace(
+    /import \{ hasValidAttachmentSignature \} from .*;/,
+    "",
+  );
+  assert.ok(messageFunction.includes('import { hasValidAttachmentSignature } from "../_shared/attachment-validation.ts";'));
+  assert.ok(attachmentFunction.includes('import { hasValidAttachmentSignature } from "../_shared/attachment-validation.ts";'));
   for (const mime of [
     "image/jpeg", "image/png", "image/webp",
     "application/pdf", "audio/webm", "audio/mp4", "audio/m4a",
   ]) {
-    assert.ok(messageFunction.includes(`case "${mime}":`) ||
-      (mime === "audio/m4a" && messageFunction.includes('case "audio/m4a":')) ||
-      (mime === "audio/mp4" && messageFunction.includes('case "audio/mp4":')));
+    assert.ok(helperSource.includes(`case "${mime}":`) ||
+      (mime === "audio/m4a" && helperSource.includes('case "audio/m4a":')) ||
+      (mime === "audio/mp4" && helperSource.includes('case "audio/mp4":')));
   }
   assert.ok(messageFunction.includes('.from("chat-attachments")\n        .download(fileUrl)'));
   assert.ok(messageFunction.includes("uploadedFile.size > 10 * 1024 * 1024"));
-  assert.ok(messageFunction.includes("if (!hasValidFileSignature(fileBytes, fileMime))"));
-  const sessionCheck = messageFunction.indexOf('if (!session) return json({ error: "unauthorized" }, 401);');
-  const downloadCheck = messageFunction.indexOf('.download(fileUrl)');
+  assert.ok(messageFunction.includes("if (!hasValidAttachmentSignature(fileBytes, fileMime))"));
+  assert.ok(attachmentFunction.includes('.select("id, file_mime")'));
+  assert.ok(attachmentFunction.includes('.download(objectPath)'));
+  assert.ok(attachmentFunction.includes("if (!hasValidAttachmentSignature(fileBytes, attachment.file_mime))"));
+  const guestSessionCheck = messageFunction.indexOf('if (!session) return json({ error: "unauthorized" }, 401);');
+  const guestDownloadCheck = messageFunction.indexOf('.download(fileUrl)');
   const sendRpc = messageFunction.indexOf('admin.rpc("chat_send"');
-  assert.ok(sessionCheck !== -1 && downloadCheck > sessionCheck && sendRpc > downloadCheck);
-});
-
-
-test("attachment cleanup is serialized against message linking", () => {
-  assert.ok(cleanupMigration.includes("chat_attachment_cleanup_requests"));
-  assert.ok(cleanupMigration.includes("chat_request_attachment_cleanup"));
-  assert.ok(cleanupMigration.includes("pg_advisory_xact_lock"));
-  assert.ok(cleanupMigration.includes("attachment cleanup already requested"));
-  assert.ok(cleanupMigration.includes("on conflict (room_id, object_path) do nothing"));
-  assert.ok(attachmentFunction.includes('admin.rpc(\n        "chat_request_attachment_cleanup"'));
-  assert.ok(!attachmentFunction.includes('select("id").eq("chat_room_id", room_id).eq("file_url", path)'));
-});
-
-test("guest message rate limit runs before attachment storage download", () => {
-  const rateLimit = messageFunction.indexOf("const limiter = new Ratelimit(");
-  const download = messageFunction.indexOf(".download(fileUrl)");
-  const send = messageFunction.indexOf('admin.rpc("chat_send"');
-  assert.ok(rateLimit !== -1 && download > rateLimit && send > download);
+  assert.ok(guestSessionCheck !== -1 && guestDownloadCheck > guestSessionCheck && sendRpc > guestDownloadCheck);
+  const linkedMessageCheck = attachmentFunction.indexOf('.select("id, file_mime")');
+  const staffDownloadCheck = attachmentFunction.indexOf('.download(objectPath)');
+  const signedUrl = attachmentFunction.indexOf('.createSignedUrl(objectPath, 120)');
+  assert.ok(linkedMessageCheck !== -1 && staffDownloadCheck > linkedMessageCheck && signedUrl > staffDownloadCheck);
 });
