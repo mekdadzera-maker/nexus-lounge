@@ -126,18 +126,21 @@ export default function SupportChatWidget() {
       if (pollInFlightRef.current) return;
       pollInFlightRef.current = true;
       try {
-        const { data, error } = await supabase.rpc("chat_get_messages", { p_room: roomId, p_token: sessionToken });
+        const { data, error } = await supabase.functions.invoke("chat-read", {
+          body: { room_id: roomId, token: sessionToken },
+        });
         if (cancelled) return;
-        if (error || !data) {
-          console.error("Unable to load guest chat messages:", error);
+        const loadedMessages = data?.messages;
+        if (error || !Array.isArray(loadedMessages)) {
+          console.error("Unable to load guest chat messages:", error || "Invalid response");
           setNotice("Couldn't load messages. Check your connection and try again.");
           return;
         }
         setNotice("");
-        const sig = data.length + ":" + (data[data.length - 1]?.id || "");
+        const sig = loadedMessages.length + ":" + (loadedMessages[loadedMessages.length - 1]?.id || "");
         if (sig !== sigRef.current) {
           sigRef.current = sig;
-          setMessages(data);
+          setMessages(loadedMessages);
           scrollBottom();
         }
       } catch (error) {
