@@ -47,11 +47,15 @@ test("chat-message rejects expired guest tokens before rate limiting", () => {
   assert.ok(lookup < limiter, "expired sessions must be rejected before consuming quota");
 });
 
-test("guest attachment actions reject expired tokens", () => {
+test("guest attachment actions hash bearer tokens and reject expired sessions", () => {
+  assert.ok(attachmentFunction.includes('import { hashGuestToken } from "../_shared/guest-token.ts";'));
   assert.match(
     attachmentFunction,
-    /\.eq\("token", token\)\s*\.gt\("expires_at", new Date\(\)\.toISOString\(\)\)/,
+    /\.eq\("token_hash", await hashGuestToken\(token\)\)\s*\.gt\("expires_at", new Date\(\)\.toISOString\(\)\)/,
   );
+  assert.ok(migration.includes("token_hash text not null unique"));
+  assert.ok(migration.includes("extensions.digest(convert_to(v_token, 'UTF8'), 'sha256')"));
+  assert.ok(migration.includes("drop column token"));
 });
 
 test("guest session secrets are isolated from public and authenticated roles", () => {
