@@ -51,7 +51,20 @@ create policy "Support staff can view support messages"
 
 create policy "Support staff can send support messages"
   on public.support_messages for insert to authenticated
-  with check (public.is_support_staff());
+  with check (public.is_support_staff() and sender_role = 'Staff');
+
+-- Remove the obsolete token column from the legacy room schema. The live audit
+-- confirmed it contains no tokens; all current guest secrets live in the isolated
+-- chat_guest_sessions table and are never selected by the staff dashboard.
+do $migration$
+begin
+  if exists (select 1 from public.chat_rooms where guest_session_token is not null) then
+    raise exception 'Legacy guest_session_token values remain; refusing to drop the column';
+  end if;
+end;
+$migration$;
+
+alter table public.chat_rooms drop column if exists guest_session_token;
 
 revoke all privileges on table public.chat_rooms from anon, authenticated;
 revoke all privileges on table public.support_messages from anon, authenticated;
