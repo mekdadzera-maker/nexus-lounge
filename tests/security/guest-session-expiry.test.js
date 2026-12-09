@@ -66,6 +66,7 @@ test("guest attachment actions hash bearer tokens and reject expired sessions", 
     /\.eq\("token_hash", await hashGuestToken\(token\)\)\s*\.gt\("expires_at", new Date\(\)\.toISOString\(\)\)/,
   );
   assert.ok(migration.includes("token_hash text not null unique"));
+  assert.ok(migration.includes("create extension if not exists pgcrypto with schema extensions"));
   assert.ok(migration.includes("extensions.digest(convert_to(v_token, 'UTF8'), 'sha256')"));
   assert.ok(migration.includes("drop column token"));
 });
