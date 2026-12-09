@@ -131,8 +131,7 @@ test("attachment cleanup is serialized against message linking", () => {
   assert.ok(cleanupMigration.includes("on conflict (room_id, object_path) do nothing"));
   assert.ok(attachmentFunction.includes('admin.rpc(\n          "chat_request_attachment_cleanup"'));
   assert.ok(attachmentFunction.includes('else if (rateLimitKind === "staff")'), "staff uploads must retain safe orphan cleanup");
-  assert.ok(attachmentFunction.includes('select("id").eq("chat_room_id", room_id).eq("file_url", path)') === false || attachmentFunction.includes('select("id").eq("chat_room_id", room_id)'), "staff cleanup must only check the current room and path");
-  assert.ok(!attachmentFunction.includes('select("id").eq("chat_room_id", room_id).eq("file_url", path)'));
+  assert.ok(attachmentFunction.includes('.select("id").eq("chat_room_id", room_id).eq("file_url", path)'), "staff cleanup must verify the current room and object path");
 });
 
 test("guest message rate limit runs before attachment storage download", () => {
