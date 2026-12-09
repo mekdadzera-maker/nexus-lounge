@@ -20,7 +20,6 @@ export default function SupportChatWidget() {
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
-  const [turnstileReady, setTurnstileReady] = useState(false);
   const [recording, setRecording] = useState(false);
   const [recSeconds, setRecSeconds] = useState(0);
   const scrollRef = useRef(null);
@@ -76,7 +75,6 @@ export default function SupportChatWidget() {
         sitekey: siteKey,
         callback: (token) => {
           setTurnstileToken(token);
-          setTurnstileReady(true);
           setNotice("");
         },
         "expired-callback": () => setTurnstileToken(""),
@@ -116,7 +114,6 @@ export default function SupportChatWidget() {
         turnstileWidgetRef.current = null;
       }
       setTurnstileToken("");
-      setTurnstileReady(false);
     };
   }, [open, started]);
 
