@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Ratelimit } from "npm:@upstash/ratelimit@2.2.4";
 import { Redis } from "npm:@upstash/redis@1.41.1";
+import { hasValidAttachmentSignature } from "../_shared/attachment-validation.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -225,9 +226,25 @@ Deno.serve(async (req) => {
         return json({ error: "invalid_path" }, 400);
       }
       // Only sign objects actually referenced by a message in this room.
-      const { data: attachment } = await admin.from("support_messages").select("id")
-        .eq("chat_room_id", room_id).eq("file_url", path).maybeSingle();
+      const { data: attachment, error: attachmentError } = await admin.from("support_messages")
+        .select("id, file_mime").eq("chat_room_id", room_id).eq("file_url", path).maybeSingle();
+      if (attachmentError) {
+        console.error("Unable to verify chat attachment metadata:", attachmentError);
+        return json({ error: "attachment_unavailable" }, 503);
+      }
       if (!attachment) return json({ error: "attachment_not_found" }, 404);
+
+      // Verify the stored bytes as a final guard for both guest and staff uploads.
+      const { data: file, error: fileError } = await admin.storage.from("chat-attachments").download(objectPath);
+      if (fileError || !file || file.size === 0 || file.size > 10 * 1024 * 1024) {
+        console.error("Unable to verify chat attachment bytes:", fileError?.message);
+        return json({ error: "attachment_unavailable" }, 404);
+      }
+      const fileBytes = new Uint8Array(await file.arrayBuffer());
+      if (!hasValidAttachmentSignature(fileBytes, attachment.file_mime)) {
+        console.warn("Blocked chat attachment with invalid content signature:", objectPath);
+        return json({ error: "attachment_invalid" }, 415);
+      }
 
       const { data, error } = await admin.storage.from("chat-attachments").createSignedUrl(objectPath, 120);
       if (error) return json({ error: error.message }, 404);
