@@ -1,8 +1,9 @@
 -- Phase 1: additive guest support chat upgrade.
 -- Apply while the existing production frontend is still live.
 -- This adds token-based RPCs without removing legacy RPCs/policies or changing
--- attachment visibility. Deploy the Edge Functions and updated frontend next.
--- Apply the cleanup migration only after the new frontend is verified.
+-- attachment visibility. The next migration adds attachment cleanup coordination.
+-- The destructive cleanup SQL is deliberately kept in supabase/rollout-pending
+-- until the new frontend and Edge Functions have been deployed and verified.
 
 -- Store bearer secrets separately from staff-visible room rows.
 create extension if not exists pgcrypto with schema extensions;
