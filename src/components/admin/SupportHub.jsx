@@ -118,6 +118,7 @@ export default function SupportHub() {
     if (!file || !selected) return;
     setUploading(true);
     setNotice("");
+    let uploadedPath = "";
     try {
       if (file.size > 10 * 1024 * 1024) throw new Error("Attachment exceeds 10 MB.");
       const allowedTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf", "audio/webm", "audio/mp4", "audio/m4a"];
@@ -135,6 +136,7 @@ export default function SupportHub() {
       const { error: upErr } = await supabase.storage.from("chat-attachments")
         .uploadToSignedUrl(signed.path, signed.token, file, { contentType: file.type });
       if (upErr) throw upErr;
+      uploadedPath = signed.path;
       const caption = kind === "audio" ? "🎤 Voice message" : `📎 ${file.name}`;
       const { error: messageError } = await supabase.from("support_messages").insert({
         chat_room_id: selected.id,
@@ -149,6 +151,12 @@ export default function SupportHub() {
       await supabase.from("chat_rooms").update({ last_message_at: new Date().toISOString(), last_message_preview: caption.slice(0, 80) }).eq("id", selected.id);
       scrollBottom();
     } catch (error) {
+      if (uploadedPath) {
+        const { error: cleanupError } = await supabase.functions.invoke("chat-attachments", {
+          body: { action: "cleanup-upload", room_id: selected.id, path: uploadedPath },
+        });
+        if (cleanupError) console.error("Unable to clean up orphaned support attachment:", cleanupError);
+      }
       console.error("Unable to upload support attachment:", error);
       setNotice(error?.message || "Unable to upload attachment. Please try again.");
     } finally {
