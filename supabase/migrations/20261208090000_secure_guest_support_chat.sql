@@ -7,13 +7,40 @@
 -- Store bearer secrets separately from staff-visible room rows.
 create table if not exists public.chat_guest_sessions (
   room_id uuid primary key references public.chat_rooms(id) on delete cascade,
-  token text not null unique,
+  token_hash text not null unique,
   created_at timestamptz not null default now(),
   expires_at timestamptz not null default (now() + interval '30 days')
 );
--- Also upgrade an existing Phase 1 table if this migration is reapplied after an earlier rollout.
+
+-- Upgrade a pre-existing plaintext-token table without invalidating clients:
+-- hash each stored bearer secret once, then remove the plaintext column.
+alter table public.chat_guest_sessions
+  add column if not exists token_hash text;
 alter table public.chat_guest_sessions
   add column if not exists expires_at timestamptz not null default (now() + interval '30 days');
+
+do $migration$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'chat_guest_sessions'
+      and column_name = 'token'
+  ) then
+    execute $sql$
+      update public.chat_guest_sessions
+         set token_hash = encode(extensions.digest(convert_to(token, 'UTF8'), 'sha256'), 'hex')
+       where token_hash is null
+    $sql$;
+    execute 'alter table public.chat_guest_sessions drop column token';
+  end if;
+end;
+$migration$;
+
+alter table public.chat_guest_sessions
+  alter column token_hash set not null;
+create unique index if not exists chat_guest_sessions_token_hash_key
+  on public.chat_guest_sessions(token_hash);
 alter table public.chat_guest_sessions enable row level security;
 revoke all on table public.chat_guest_sessions from public, anon, authenticated;
 grant select on table public.chat_guest_sessions to service_role;
@@ -39,8 +66,11 @@ begin
   values (btrim(p_name), true)
   returning id into v_id;
 
-  insert into public.chat_guest_sessions (room_id, token)
-  values (v_id, v_token);
+  insert into public.chat_guest_sessions (room_id, token_hash)
+  values (
+    v_id,
+    encode(extensions.digest(convert_to(v_token, 'UTF8'), 'sha256'), 'hex')
+  );
 
   return jsonb_build_object('room_id', v_id, 'token', v_token);
 end;
@@ -56,7 +86,7 @@ as $function$
 begin
   if p_token is null or not exists (
     select 1 from public.chat_guest_sessions
-    where room_id = p_room and token = p_token and expires_at > pg_catalog.now()
+    where room_id = p_room and token_hash = encode(extensions.digest(convert_to(p_token, 'UTF8'), 'sha256'), 'hex') and expires_at > pg_catalog.now()
   ) then
     raise exception 'unauthorized';
   end if;
@@ -86,7 +116,7 @@ as $function$
 begin
   if p_token is null or not exists (
     select 1 from public.chat_guest_sessions
-    where room_id = p_room and token = p_token and expires_at > pg_catalog.now()
+    where room_id = p_room and token_hash = encode(extensions.digest(convert_to(p_token, 'UTF8'), 'sha256'), 'hex') and expires_at > pg_catalog.now()
   ) then
     raise exception 'unauthorized';
   end if;
