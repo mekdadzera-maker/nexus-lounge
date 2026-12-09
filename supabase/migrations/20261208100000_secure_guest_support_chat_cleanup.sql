@@ -137,3 +137,55 @@ drop policy if exists "Public can upload chat attachments" on storage.objects;
 drop policy if exists "Public can view chat attachments" on storage.objects;
 drop policy if exists "Chat attachments guest upload" on storage.objects;
 drop policy if exists "Chat attachments guest read" on storage.objects;
+
+
+-- Serialize attachment cleanup against guest message insertion. A tombstone is
+-- written transactionally before Storage deletion; chat_send checks it under
+-- the same advisory lock, preventing a check/delete race.
+create table if not exists public.chat_attachment_cleanup (
+  object_path text primary key,
+  room_id uuid not null,
+  created_at timestamptz not null default pg_catalog.now()
+);
+
+alter table public.chat_attachment_cleanup enable row level security;
+revoke all privileges on table public.chat_attachment_cleanup from public, anon, authenticated;
+grant select, insert on table public.chat_attachment_cleanup to service_role;
+
+create or replace function public.chat_claim_attachment_cleanup(
+  p_room uuid,
+  p_path text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if p_path is null
+     or length(p_path) > 260
+     or p_path !~ ('^' || p_room::text || '/[0-9a-f-]{36}-[A-Za-z0-9._-]{0,180}$') then
+    raise exception 'invalid attachment path';
+  end if;
+
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(p_room::text || ':' || p_path, 0)
+  );
+
+  if exists (
+    select 1 from public.support_messages
+    where chat_room_id = p_room and file_url = p_path
+  ) then
+    return false;
+  end if;
+
+  insert into public.chat_attachment_cleanup (object_path, room_id)
+  values (p_path, p_room)
+  on conflict (object_path) do nothing;
+
+  return true;
+end;
+$function$;
+
+revoke all on function public.chat_claim_attachment_cleanup(uuid, text) from public, anon, authenticated;
+grant execute on function public.chat_claim_attachment_cleanup(uuid, text) to service_role;
