@@ -6,6 +6,10 @@ const migration = await readFile(
   new URL("../../supabase/migrations/20261208090000_secure_guest_support_chat.sql", import.meta.url),
   "utf8",
 );
+const cleanupMigration = await readFile(
+  new URL("../../supabase/migrations/20261209120000_secure_guest_attachment_cleanup.sql", import.meta.url),
+  "utf8",
+);
 
 const startFunction = await readFile(
   new URL("../../supabase/functions/chat-start/index.ts", import.meta.url),
@@ -102,4 +106,22 @@ test("guest attachments are downloaded and checked against their declared MIME s
   const downloadCheck = messageFunction.indexOf('.download(fileUrl)');
   const sendRpc = messageFunction.indexOf('admin.rpc("chat_send"');
   assert.ok(sessionCheck !== -1 && downloadCheck > sessionCheck && sendRpc > downloadCheck);
+});
+
+
+test("attachment cleanup is serialized against message linking", () => {
+  assert.ok(cleanupMigration.includes("chat_attachment_cleanup_requests"));
+  assert.ok(cleanupMigration.includes("chat_request_attachment_cleanup"));
+  assert.ok(cleanupMigration.includes("pg_advisory_xact_lock"));
+  assert.ok(cleanupMigration.includes("attachment cleanup already requested"));
+  assert.ok(cleanupMigration.includes("on conflict (room_id, object_path) do nothing"));
+  assert.ok(attachmentFunction.includes('admin.rpc(\n        "chat_request_attachment_cleanup"'));
+  assert.ok(!attachmentFunction.includes('select("id").eq("chat_room_id", room_id).eq("file_url", path)'));
+});
+
+test("guest message rate limit runs before attachment storage download", () => {
+  const rateLimit = messageFunction.indexOf("const limiter = new Ratelimit(");
+  const download = messageFunction.indexOf(".download(fileUrl)");
+  const send = messageFunction.indexOf('admin.rpc("chat_send"');
+  assert.ok(rateLimit !== -1 && download > rateLimit && send > download);
 });
