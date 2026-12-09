@@ -28,7 +28,7 @@ begin
     if not exists (
       select 1 from public.chat_guest_sessions
       where room_id = p_room
-        and token = p_token
+        and token_hash = encode(extensions.digest(convert_to(p_token, 'UTF8'), 'sha256'), 'hex')
         and expires_at > pg_catalog.now()
     ) then
       raise exception 'unauthorized';
@@ -91,7 +91,7 @@ as $function$
 begin
   if p_token is null or not exists (
     select 1 from public.chat_guest_sessions
-    where room_id = p_room and token = p_token and expires_at > pg_catalog.now()
+    where room_id = p_room and token_hash = encode(extensions.digest(convert_to(p_token, 'UTF8'), 'sha256'), 'hex') and expires_at > pg_catalog.now()
   ) then
     raise exception 'unauthorized';
   end if;
