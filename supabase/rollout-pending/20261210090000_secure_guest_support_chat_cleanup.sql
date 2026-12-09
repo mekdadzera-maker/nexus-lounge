@@ -2,9 +2,11 @@
 -- This file is intentionally outside supabase/migrations so an ordinary
 -- "supabase db push" cannot apply destructive cleanup before the new frontend
 -- and Edge Functions have been deployed and verified.
--- After Phase 1 + attachment-cleanup coordination migrations are applied,
--- deploy and verify the new frontend and all four chat Edge Functions against a
--- non-production Supabase project. Do not assume Vercel Preview is isolated.
+-- First validate Phase 1 + attachment-cleanup coordination and all four Edge
+-- Functions on a separate non-production Supabase project. Point Vercel Preview
+-- at that same project; do not assume preview credentials are isolated.
+-- For production, apply the additive migrations, deploy functions, deploy the
+-- frontend, and verify the live flow before moving this file into migrations.
 -- If no non-production Supabase project is available, stop and request explicit
 -- approval before testing against production. Do not create a paid Supabase branch.
 -- Only then move this file into supabase/migrations using the version below
