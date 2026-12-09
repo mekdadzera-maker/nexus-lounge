@@ -49,37 +49,6 @@ Deno.serve(async (req) => {
       return json({ error: "service_not_configured" }, 503);
     }
 
-    const clientIp = getClientIp(req);
-    if (!clientIp) {
-      console.error("chat-start request did not include a usable Cloudflare client IP");
-      return json({ error: "client_ip_unavailable" }, 503);
-    }
-
-    // Five guest-chat creation attempts per IP per 15-minute sliding window.
-    // Fail closed if Redis is unavailable so the limiter cannot be bypassed.
-    const redis = new Redis({ url: upstashUrl, token: upstashToken });
-    const limiter = new Ratelimit({
-      redis,
-      limiter: Ratelimit.slidingWindow(5, "15 m"),
-      analytics: false,
-      prefix: "nexus-lounge:guest-chat-start",
-    });
-    let rateLimit: Awaited<ReturnType<typeof limiter.limit>>;
-    try {
-      rateLimit = await limiter.limit(await hashIdentifier(clientIp));
-    } catch (error) {
-      console.error("Guest chat rate limiter unavailable:", error);
-      return json({ error: "rate_limit_unavailable" }, 503);
-    }
-    if (!rateLimit.success) {
-      const retryAfter = Math.max(1, Math.ceil((rateLimit.reset - Date.now()) / 1000));
-      return json(
-        { error: "rate_limit_exceeded" },
-        429,
-        { "Retry-After": String(retryAfter) },
-      );
-    }
-
     const body = await req.json();
     const name = typeof body?.name === "string" ? body.name.trim() : "";
     const turnstileToken = typeof body?.turnstile_token === "string"
@@ -110,6 +79,39 @@ Deno.serve(async (req) => {
         verification?.hostname !== expectedHostname ||
         verification?.action !== "guest_chat_start") {
       return json({ error: "challenge_failed" }, 403);
+    }
+
+    const clientIp = getClientIp(req);
+    if (!clientIp) {
+      console.error("chat-start request did not include a usable Cloudflare client IP");
+      return json({ error: "client_ip_unavailable" }, 503);
+    }
+
+    // Apply the per-IP quota only after a valid Turnstile challenge, so failed or forged
+    // challenge requests cannot consume another visitor's quota.
+    // Five guest-chat creation attempts per IP per 15-minute sliding window.
+    // Fail closed if Redis is unavailable so the limiter cannot be bypassed.
+    const redis = new Redis({ url: upstashUrl, token: upstashToken });
+    const limiter = new Ratelimit({
+      redis,
+      limiter: Ratelimit.slidingWindow(5, "15 m"),
+      analytics: false,
+      prefix: "nexus-lounge:guest-chat-start",
+    });
+    let rateLimit: Awaited<ReturnType<typeof limiter.limit>>;
+    try {
+      rateLimit = await limiter.limit(await hashIdentifier(clientIp));
+    } catch (error) {
+      console.error("Guest chat rate limiter unavailable:", error);
+      return json({ error: "rate_limit_unavailable" }, 503);
+    }
+    if (!rateLimit.success) {
+      const retryAfter = Math.max(1, Math.ceil((rateLimit.reset - Date.now()) / 1000));
+      return json(
+        { error: "rate_limit_exceeded" },
+        429,
+        { "Retry-After": String(retryAfter) },
+      );
     }
 
     const admin = createClient(supabaseUrl, serviceRoleKey, {
