@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Ratelimit } from "npm:@upstash/ratelimit@2.2.4";
 import { Redis } from "npm:@upstash/redis@1.41.1";
 import { hasValidAttachmentSignature } from "../_shared/attachment-validation.ts";
+import { hashGuestToken } from "../_shared/guest-token.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -126,7 +127,7 @@ Deno.serve(async (req) => {
     let rateLimitKind: "guest" | "staff" | null = null;
     if (typeof token === "string" && token.length >= 40 && token.length <= 128) {
       const { data: room } = await admin.from("chat_guest_sessions").select("room_id")
-        .eq("room_id", room_id).eq("token", token)
+        .eq("room_id", room_id).eq("token_hash", await hashGuestToken(token))
         .gt("expires_at", new Date().toISOString()).maybeSingle();
       authorized = !!room;
       if (authorized) {
