@@ -67,7 +67,7 @@ export default function SupportHub() {
       setMessages((prev) => {
         const merged = new Map((msgs || []).map((message) => [message.id, message]));
         prev.forEach((message) => merged.set(message.id, message));
-        return [...merged.values()].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+        return [...merged.values()].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
       });
 
       const { error: roomUpdateError } = await supabase
