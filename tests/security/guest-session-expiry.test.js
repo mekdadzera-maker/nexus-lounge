@@ -241,3 +241,15 @@ test("all guest token checks use a one-way hash instead of storing bearer secret
 
 
 
+
+
+test("guest chat responses containing tokens or signed URLs are never cached", () => {
+  for (const [name, source] of [
+    ["chat-start", startFunction],
+    ["chat-message", messageFunction],
+    ["chat-read", readFunction],
+    ["chat-attachments", attachmentFunction],
+  ]) {
+    assert.ok(source.includes('"Cache-Control": "no-store"'), `${name} must disable response caching`);
+  }
+});
