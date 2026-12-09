@@ -67,6 +67,16 @@ Deno.serve(async (req) => {
     if (!roomExists) return json({ error: "room_not_found" }, 404);
 
 
+
+    if (action === "create-upload") {
+      if (!Number.isSafeInteger(file_size) || file_size <= 0 || file_size > 10 * 1024 * 1024) {
+        return json({ error: "file_size_not_allowed" }, 413);
+      }
+      if (typeof filename !== "string" || filename.trim().length === 0 || filename.length > 180 ||
+          typeof mime_type !== "string" ||
+          !["image/jpeg","image/png","image/webp","application/pdf","audio/webm","audio/mp4","audio/m4a"].includes(mime_type)) {
+        return json({ error: "file_type_not_allowed" }, 415);
+      }
     // Upload authorization is rate-limited independently from downloads.
     // Guest limits are per room; staff limits are per authenticated user.
     if (action === "create-upload") {
@@ -106,15 +116,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    if (action === "create-upload") {
-      if (!Number.isSafeInteger(file_size) || file_size <= 0 || file_size > 10 * 1024 * 1024) {
-        return json({ error: "file_size_not_allowed" }, 413);
-      }
-      if (typeof filename !== "string" || filename.trim().length === 0 || filename.length > 180 ||
-          typeof mime_type !== "string" ||
-          !["image/jpeg","image/png","image/webp","application/pdf","audio/webm","audio/mp4","audio/m4a"].includes(mime_type)) {
-        return json({ error: "file_type_not_allowed" }, 415);
-      }
+
       const safeName = filename.trim().replace(/[^a-zA-Z0-9._-]/g, "_") || "attachment";
       const objectPath = `${room_id}/${crypto.randomUUID()}-${safeName}`;
       const { data, error } = await admin.storage.from("chat-attachments")
