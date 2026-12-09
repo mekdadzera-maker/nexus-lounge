@@ -175,7 +175,7 @@ export default function SupportChatWidget() {
     };
     loadRef.current = loadMessages;
     loadMessages();
-    const id = setInterval(loadMessages, 3000);
+    const id = setInterval(loadMessages, 5000);
     return () => { cancelled = true; clearInterval(id); };
   }, [roomId, sessionToken, open]);
 
