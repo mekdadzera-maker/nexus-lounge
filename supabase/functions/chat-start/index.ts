@@ -19,7 +19,7 @@ function getClientIp(req: Request): string | null {
   // Supabase's hosted function endpoint is served through Cloudflare.
   // Do not fall back to x-forwarded-for: callers can supply spoofed entries.
   const ip = req.headers.get("cf-connecting-ip")?.trim();
-  if (!ip || ip.length > 64 || /[\\s,]/.test(ip)) return null;
+  if (!ip || ip.length > 64 || /[\s,]/.test(ip)) return null;
   return ip;
 }
 
@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
       analytics: false,
       prefix: "nexus-lounge:guest-chat-start",
     });
-    let rateLimit;
+    let rateLimit: Awaited<ReturnType<typeof limiter.limit>>;
     try {
       rateLimit = await limiter.limit(await hashIdentifier(clientIp));
     } catch (error) {
