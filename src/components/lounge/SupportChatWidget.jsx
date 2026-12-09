@@ -140,6 +140,11 @@ export default function SupportChatWidget() {
           setMessages(data);
           scrollBottom();
         }
+      } catch (error) {
+        if (!cancelled) {
+          console.error("Guest chat message polling failed:", error);
+          setNotice("Couldn't load messages. Check your connection and try again.");
+        }
       } finally {
         pollInFlightRef.current = false;
       }
