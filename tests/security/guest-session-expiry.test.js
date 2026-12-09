@@ -151,3 +151,18 @@ test("all support-message inserts honor attachment cleanup reservations", () => 
   assert.ok(cleanupMigration.includes("pg_advisory_xact_lock"));
   assert.ok(cleanupMigration.includes("chat_attachment_cleanup_requests"));
 });
+
+
+test("attachment cleanup and download verification are rate limited before storage work", () => {
+  assert.ok(attachmentFunction.includes("async function enforceActionRateLimit("));
+  assert.ok(attachmentFunction.includes('enforceActionRateLimit("cleanup-upload"'));
+  assert.ok(attachmentFunction.includes('enforceActionRateLimit("create-download"'));
+  assert.ok(attachmentFunction.includes("rate_limit_unavailable"));
+  assert.ok(attachmentFunction.includes("rate_limit_exceeded"));
+  const cleanupLimit = attachmentFunction.indexOf('enforceActionRateLimit("cleanup-upload"');
+  const cleanupRpc = attachmentFunction.indexOf('"chat_request_attachment_cleanup"');
+  const downloadLimit = attachmentFunction.indexOf('enforceActionRateLimit("create-download"');
+  const downloadBytes = attachmentFunction.indexOf(".download(objectPath)");
+  assert.ok(cleanupLimit !== -1 && cleanupRpc > cleanupLimit);
+  assert.ok(downloadLimit !== -1 && downloadBytes > downloadLimit);
+});
