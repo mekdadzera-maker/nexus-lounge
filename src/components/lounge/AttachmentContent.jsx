@@ -39,13 +39,13 @@ export default function AttachmentContent({ message, url, roomId, guestToken }) 
   const type = message.message_type;
   if (type === "audio") {
     if (loadError) return <span role="alert" className="text-xs text-red-300">Voice message unavailable.</span>;
-    return signedUrl ? <audio controls src={signedUrl} className="h-8 w-44 sm:w-52" /> : <span className="text-xs italic opacity-60">🎤 Loading voice message…</span>;
+    return signedUrl ? <audio controls src={signedUrl} onError={() => setLoadError(true)} className="h-8 w-44 sm:w-52" /> : <span className="text-xs italic opacity-60">🎤 Loading voice message…</span>;
   }
   if (type === "file") {
     if (loadError) return <span role="alert" className="text-xs text-red-300">Attachment unavailable.</span>;
     if (!signedUrl) return <span className="text-xs italic opacity-60">📎 Loading attachment…</span>;
     if (message.file_mime?.startsWith("image/")) {
-      return <img src={signedUrl} alt={message.file_name || "file"} className="max-h-40 max-w-full rounded-lg" />;
+      return <img src={signedUrl} onError={() => setLoadError(true)} alt={message.file_name || "file"} className="max-h-40 max-w-full rounded-lg" />;
     }
     return (
       <a href={signedUrl} download={message.file_name || true} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-sm underline">
