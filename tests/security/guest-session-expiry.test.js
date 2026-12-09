@@ -83,3 +83,23 @@ test("attachment cleanup and downloads reject unsafe room object paths", () => {
   assert.ok(attachmentFunction.includes("if (!isValidRoomObjectPath(path, room_id))"));
   assert.ok(attachmentFunction.includes("if (!isValidRoomObjectPath(objectPath, room_id))"));
 });
+
+
+test("guest attachments are downloaded and checked against their declared MIME signature", () => {
+  assert.ok(messageFunction.includes("function hasValidFileSignature("));
+  for (const mime of [
+    "image/jpeg", "image/png", "image/webp",
+    "application/pdf", "audio/webm", "audio/mp4", "audio/m4a",
+  ]) {
+    assert.ok(messageFunction.includes(`case "${mime}":`) ||
+      (mime === "audio/m4a" && messageFunction.includes('case "audio/m4a":')) ||
+      (mime === "audio/mp4" && messageFunction.includes('case "audio/mp4":')));
+  }
+  assert.ok(messageFunction.includes('.from("chat-attachments")\n        .download(fileUrl)'));
+  assert.ok(messageFunction.includes("uploadedFile.size > 10 * 1024 * 1024"));
+  assert.ok(messageFunction.includes("if (!hasValidFileSignature(fileBytes, fileMime))"));
+  const sessionCheck = messageFunction.indexOf('if (!session) return json({ error: "unauthorized" }, 401);');
+  const downloadCheck = messageFunction.indexOf('.download(fileUrl)');
+  const sendRpc = messageFunction.indexOf('admin.rpc("chat_send"');
+  assert.ok(sessionCheck !== -1 && downloadCheck > sessionCheck && sendRpc > downloadCheck);
+});
