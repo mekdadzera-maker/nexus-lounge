@@ -132,8 +132,29 @@ export default function SupportChatWidget() {
         if (cancelled) return;
         const loadedMessages = data?.messages;
         if (error || !Array.isArray(loadedMessages)) {
+          const status = error?.context?.status;
+          if (status === 401) {
+            try {
+              sessionStorage.removeItem("nexus_chat_room");
+            } catch (storageError) {
+              console.warn("Unable to clear expired guest chat session:", storageError);
+            }
+            setRoomId(null);
+            setSessionToken(null);
+            setStarted(false);
+            setMessages([]);
+            sigRef.current = "";
+            setNotice("Your chat session has expired. Please start a new chat.");
+            return;
+          }
           console.error("Unable to load guest chat messages:", error || "Invalid response");
-          setNotice("Couldn't load messages. Check your connection and try again.");
+          if (status === 429) {
+            setNotice("You're checking messages too quickly. Please wait a moment.");
+          } else if (status === 503) {
+            setNotice("Chat is temporarily unavailable. Please try again shortly.");
+          } else {
+            setNotice("Couldn't load messages. Check your connection and try again.");
+          }
           return;
         }
         setNotice("");
