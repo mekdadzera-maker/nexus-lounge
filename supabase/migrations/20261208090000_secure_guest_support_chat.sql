@@ -11,6 +11,9 @@ create table if not exists public.chat_guest_sessions (
   created_at timestamptz not null default now(),
   expires_at timestamptz not null default (now() + interval '30 days')
 );
+-- Also upgrade an existing Phase 1 table if this migration is reapplied after an earlier rollout.
+alter table public.chat_guest_sessions
+  add column if not exists expires_at timestamptz not null default (now() + interval '30 days');
 alter table public.chat_guest_sessions enable row level security;
 revoke all on table public.chat_guest_sessions from public, anon, authenticated;
 grant select on table public.chat_guest_sessions to service_role;
