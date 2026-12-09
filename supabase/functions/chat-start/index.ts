@@ -88,15 +88,18 @@ Deno.serve(async (req) => {
     const rawBody = await readBodyLimited(req, 8192);
     if (rawBody === null) return json({ error: "request_too_large" }, 413);
 
-    let body: unknown;
+    let parsedBody: unknown;
     try {
-      body = JSON.parse(rawBody);
+      parsedBody = JSON.parse(rawBody);
     } catch {
       return json({ error: "invalid_request" }, 400);
     }
+    const body = parsedBody !== null && typeof parsedBody === "object" && !Array.isArray(parsedBody)
+      ? parsedBody as Record<string, unknown>
+      : {};
 
-    const name = typeof body?.name === "string" ? body.name.trim() : "";
-    const turnstileToken = typeof body?.turnstile_token === "string"
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const turnstileToken = typeof body.turnstile_token === "string"
       ? body.turnstile_token
       : "";
 
