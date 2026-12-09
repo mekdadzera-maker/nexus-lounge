@@ -24,6 +24,10 @@ const attachmentFunction = await readFile(
   new URL("../../supabase/functions/chat-attachments/index.ts", import.meta.url),
   "utf8",
 );
+const attachmentValidation = await readFile(
+  new URL("../../supabase/functions/_shared/attachment-validation.ts", import.meta.url),
+  "utf8",
+);
 
 test("guest sessions receive a 30-day expiry, including existing tables", () => {
   assert.match(migration, /expires_at timestamptz not null default \(now\(\) \+ interval '30 days'\)/i);
@@ -90,11 +94,7 @@ test("attachment cleanup and downloads reject unsafe room object paths", () => {
 
 
 test("guest and staff attachments are verified against their declared MIME signature", () => {
-  const helper = "supabase/functions/_shared/attachment-validation.ts";
-  const helperSource = messageFunction.replace(
-    /import \{ hasValidAttachmentSignature \} from .*;/,
-    "",
-  );
+  const helperSource = attachmentValidation;
   assert.ok(messageFunction.includes('import { hasValidAttachmentSignature } from "../_shared/attachment-validation.ts";'));
   assert.ok(attachmentFunction.includes('import { hasValidAttachmentSignature } from "../_shared/attachment-validation.ts";'));
   for (const mime of [
