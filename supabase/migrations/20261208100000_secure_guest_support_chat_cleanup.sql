@@ -109,6 +109,19 @@ begin
 end;
 $migration$;
 
+-- Fail safely rather than silently continuing if the expected bucket is absent.
+do $$
+begin
+  if not exists (
+    select 1
+    from storage.buckets
+    where id = 'chat-attachments'
+  ) then
+    raise exception 'Required storage bucket chat-attachments does not exist';
+  end if;
+end;
+$$;
+
 update storage.buckets
 set public = false,
     file_size_limit = 10485760,
