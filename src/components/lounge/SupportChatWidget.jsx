@@ -35,7 +35,7 @@ export default function SupportChatWidget() {
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem("nexus_chat_room");
+      const saved = sessionStorage.getItem("nexus_chat_room");
       if (!saved) return;
       try {
         const parsed = JSON.parse(saved);
@@ -46,10 +46,10 @@ export default function SupportChatWidget() {
           setStarted(true);
         } else {
           // Old room-only sessions are no longer authorized; start a fresh guest session.
-          localStorage.removeItem("nexus_chat_room");
+          sessionStorage.removeItem("nexus_chat_room");
         }
       } catch {
-        localStorage.removeItem("nexus_chat_room");
+        sessionStorage.removeItem("nexus_chat_room");
       }
     } catch (storageError) {
       console.warn("Unable to read guest chat session from browser storage:", storageError);
@@ -175,7 +175,7 @@ export default function SupportChatWidget() {
       sigRef.current = "";
       setStarted(true);
       try {
-        localStorage.setItem("nexus_chat_room", JSON.stringify({
+        sessionStorage.setItem("nexus_chat_room", JSON.stringify({
           id: data.room_id,
           token: data.token,
           name: name.trim(),
