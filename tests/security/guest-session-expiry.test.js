@@ -319,6 +319,10 @@ test("Vercel enforces baseline CSP protections and keeps the report-only policy"
     assert.ok(reportOnly.includes(directive), `report-only CSP must include ${directive}`);
   }
   assert.ok(enforced.includes("https://*.supabase.co"), "Supabase must remain an allowed application origin");
-  assert.ok(!enforced.includes("img-src 'self' data: blob: https:"), "enforced image policy must not allow every HTTPS origin");
-  assert.ok(!enforced.includes("media-src 'self' blob: https:"), "enforced media policy must not allow every HTTPS origin");
+  const directiveTokens = (policy, name) => {
+    const directive = policy.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${name} `));
+    return directive ? directive.split(/\\s+/).slice(1) : [];
+  };
+  assert.ok(!directiveTokens(enforced, "img-src").includes("https:"), "enforced image policy must not allow every HTTPS origin");
+  assert.ok(!directiveTokens(enforced, "media-src").includes("https:"), "enforced media policy must not allow every HTTPS origin");
 });
