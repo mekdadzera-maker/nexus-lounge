@@ -149,4 +149,19 @@ drop policy if exists "Public can view chat attachments" on storage.objects;
 drop policy if exists "Chat attachments guest upload" on storage.objects;
 drop policy if exists "Chat attachments guest read" on storage.objects;
 
+-- Tighten the remaining SECURITY DEFINER entry points after removing the
+-- legacy chat RPCs. Trigger/event-trigger functions are not client APIs.
+revoke all privileges on function public.release_ended_stations()
+  from public, anon, authenticated;
+grant execute on function public.release_ended_stations() to service_role;
 
+revoke all privileges on function public.handle_new_user()
+  from public, anon, authenticated;
+revoke all privileges on function public.rls_auto_enable()
+  from public, anon, authenticated;
+
+-- is_admin() remains used by non-chat authenticated RLS policies. Keep it
+-- callable by authenticated staff while removing anonymous/PUBLIC execution.
+alter function public.is_admin() set search_path = '';
+revoke all privileges on function public.is_admin() from public, anon;
+grant execute on function public.is_admin() to authenticated, service_role;
