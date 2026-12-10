@@ -236,6 +236,16 @@ test("chat-start rate limits Turnstile verification attempts using keyed IP iden
 });
 
 
+test("guest widget restores saved sessions synchronously before rendering the start form", () => {
+  const restore = guestWidget.indexOf('const [savedSession] = useState(() => {');
+  const restoredState = guestWidget.indexOf('const [started, setStarted] = useState(Boolean(savedSession));');
+  const challengeEffect = guestWidget.indexOf('if (!open || started) return;');
+  assert.notEqual(restore, -1, "saved session must be read during initial state setup");
+  assert.ok(restoredState > restore, "started state must derive from the synchronously restored session");
+  assert.ok(challengeEffect > restoredState, "Turnstile must only initialize after restored state is known");
+  assert.ok(guestWidget.includes('localStorage.getItem("nexus_chat_room")'));
+});
+
 test("guest widget clears invalid chat sessions and reports rate-limit failures", () => {
   const readFlow = guestWidget.slice(guestWidget.indexOf("const loadMessages"), guestWidget.indexOf("loadRef.current = loadMessages"));
   assert.ok(readFlow.includes('status === 401'));
