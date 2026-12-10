@@ -348,9 +348,9 @@ test("Vercel enforces baseline CSP protections and keeps the report-only policy"
 
 
 test("guest support chat is mounted exactly once across the app shell and home page", () => {
-  const appInstances = appShell.match(/<SupportChatWidget\\s*\\/>/g) || [];
-  const homeInstances = homePage.match(/<SupportChatWidget\\s*\\/>/g) || [];
+  const appInstances = appShell.match(/<SupportChatWidget\s*\/>/g) || [];
+  const homeInstances = homePage.match(/<SupportChatWidget\s*\/>/g) || [];
   assert.equal(appInstances.length, 1, "the global app shell must own the single chat widget instance");
   assert.equal(homeInstances.length, 0, "the home page must not mount a second chat widget");
-  assert.doesNotMatch(homePage, /import SupportChatWidget from ["']@\\/components\\/lounge\\/SupportChatWidget["']/);
+  assert.doesNotMatch(homePage, /import SupportChatWidget from ["']@\/components\/lounge\/SupportChatWidget["']/);
 });
