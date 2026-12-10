@@ -128,7 +128,7 @@ Deno.serve(async (req) => {
     if (typeof token === "string" && token.length >= 40 && token.length <= 128) {
       const { data: room } = await admin.from("chat_guest_sessions").select("room_id")
         .eq("room_id", room_id).eq("token_hash", await hashGuestToken(token))
-        .gt("expires_at", new Date().toISOString()).maybeSingle();
+        .maybeSingle();
       authorized = !!room;
       if (authorized) {
         rateLimitIdentity = room_id;
