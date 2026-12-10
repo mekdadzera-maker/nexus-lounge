@@ -19,7 +19,6 @@ import Navbar from "@/components/lounge/Navbar";
 import GuestPrompt from "@/components/lounge/GuestPrompt";
 import SessionAlarmNotifier from "@/components/lounge/SessionAlarmNotifier";
 import ContactSection from "@/components/ContactSection";
-import SupportChatWidget from "@/components/lounge/SupportChatWidget";
 import { useAuth } from "@/lib/AuthContext";
 import { tiersForStation } from "@/lib/pricing";
 import { useLang } from "@/lib/i18n";
@@ -231,7 +230,7 @@ export default function Home() {
         }}
       />
       <ConfirmationModal booking={confirmation} onClose={() => setConfirmation(null)} />
-      <SessionAlarmNotifier /> <SupportChatWidget />
+      <SessionAlarmNotifier />
     </div>
   );
 }
