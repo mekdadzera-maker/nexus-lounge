@@ -35,7 +35,7 @@ export default function SupportChatWidget() {
 
   useEffect(() => {
     try {
-      const saved = sessionStorage.getItem("nexus_chat_room");
+      const saved = localStorage.getItem("nexus_chat_room");
       if (!saved) return;
       try {
         const parsed = JSON.parse(saved);
@@ -46,14 +46,14 @@ export default function SupportChatWidget() {
           setStarted(true);
         } else {
           // Old room-only sessions are no longer authorized; start a fresh guest session.
-          sessionStorage.removeItem("nexus_chat_room");
+          localStorage.removeItem("nexus_chat_room");
         }
       } catch {
-        sessionStorage.removeItem("nexus_chat_room");
+        localStorage.removeItem("nexus_chat_room");
       }
     } catch (storageError) {
       console.warn("Unable to read guest chat session from browser storage:", storageError);
-      setNotice("Browser storage is unavailable. You can still start a chat, but it may not be remembered after closing this tab.");
+      setNotice("Browser storage is unavailable. You can still start a chat, but it may not be remembered after closing your browser.");
     }
   }, []);
 
@@ -135,7 +135,7 @@ export default function SupportChatWidget() {
           const status = error?.context?.status;
           if (status === 401) {
             try {
-              sessionStorage.removeItem("nexus_chat_room");
+              localStorage.removeItem("nexus_chat_room");
             } catch (storageError) {
               console.warn("Unable to clear expired guest chat session:", storageError);
             }
@@ -199,14 +199,14 @@ export default function SupportChatWidget() {
       sigRef.current = "";
       setStarted(true);
       try {
-        sessionStorage.setItem("nexus_chat_room", JSON.stringify({
+        localStorage.setItem("nexus_chat_room", JSON.stringify({
           id: data.room_id,
           token: data.token,
           name: name.trim(),
         }));
       } catch (storageError) {
         console.warn("Unable to persist guest chat session in this browser:", storageError);
-        setNotice("Chat started, but this browser could not save the session. Keep this tab open.");
+        setNotice("Chat started, but this browser could not save the session. Keep this browser session open.");
       }
     } catch (error) {
       setTurnstileToken("");
