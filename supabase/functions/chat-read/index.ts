@@ -91,7 +91,6 @@ Deno.serve(async (req) => {
       .select("room_id")
       .eq("room_id", roomId)
       .eq("token_hash", await hashGuestToken(token))
-      .gt("expires_at", new Date().toISOString())
       .maybeSingle();
     if (sessionError) {
       console.error("Guest chat session lookup failed:", sessionError.message);
