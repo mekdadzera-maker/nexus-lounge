@@ -34,8 +34,14 @@ export const AuthProvider = ({ children }) => {
       setAuthChecked(true);
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      await loadProfile(session?.user || null);
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      // Supabase invokes auth listeners while holding its auth lock.
+      // Defer Supabase profile queries until after the synchronous callback returns.
+      setTimeout(() => {
+        void loadProfile(session?.user || null).catch((error) => {
+          console.error("Unable to load profile after auth state change:", error);
+        });
+      }, 0);
     });
 
     return () => listener.subscription.unsubscribe();
