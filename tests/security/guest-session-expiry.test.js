@@ -6,6 +6,10 @@ const migration = await readFile(
   new URL("../../supabase/migrations/20261208090000_secure_guest_support_chat.sql", import.meta.url),
   "utf8",
 );
+const neverExpireMigration = await readFile(
+  new URL("../../supabase/migrations/20261210130000_guest_sessions_never_expire.sql", import.meta.url),
+  "utf8",
+);
 const cleanupMigration = await readFile(
   new URL("../../supabase/migrations/20261209120000_secure_guest_attachment_cleanup.sql", import.meta.url),
   "utf8",
@@ -58,34 +62,36 @@ test("destructive guest-chat cleanup remains deferred until after frontend verif
   assert.ok(deferredCleanupMigration.includes("move this file into supabase/migrations"));
 });
 
-test("guest sessions receive a 30-day expiry, including existing tables", () => {
-  assert.match(migration, /expires_at timestamptz not null default \(now\(\) \+ interval '30 days'\)/i);
-  assert.match(migration, /add column if not exists expires_at timestamptz/i);
+test("guest sessions do not expire automatically", () => {
+  assert.match(neverExpireMigration, /alter column expires_at drop not null/i);
+  assert.match(neverExpireMigration, /alter column expires_at drop default/i);
+  assert.match(neverExpireMigration, /set expires_at = null/i);
 });
 
-test("database guest message reads and writes reject expired sessions", () => {
-  const expiryChecks = migration.match(/expires_at\s*>\s*pg_catalog\.now\(\)/gi) ?? [];
-  assert.equal(expiryChecks.length, 2, "both chat_get_messages and chat_send must enforce expiry");
+test("database guest message reads and writes do not enforce session expiry", () => {
+  const functionDefinitions = neverExpireMigration.slice(
+    neverExpireMigration.indexOf("create or replace function public.chat_get_messages"),
+  );
+  assert.ok(functionDefinitions.length > 0, "the non-expiring guest RPC definitions must exist");
+  assert.doesNotMatch(functionDefinitions, /expires_at/i);
 });
 
-test("chat-message hashes guest bearer tokens and rejects expired sessions before rate limiting", () => {
+test("chat-message hashes guest bearer tokens before rate limiting without expiry enforcement", () => {
   const lookup = messageFunction.indexOf('.eq("token_hash", await hashGuestToken(token))');
   const expiry = messageFunction.indexOf('.gt("expires_at", new Date().toISOString())');
   const limiter = messageFunction.indexOf("limiter.limit(roomId)");
   assert.ok(messageFunction.includes('import { hashGuestToken } from "../_shared/guest-token.ts";'));
   assert.notEqual(lookup, -1, "the raw bearer token must never be queried directly");
-  assert.notEqual(expiry, -1, "expiry filter must exist in the session lookup");
+  assert.equal(expiry, -1, "guest sessions must not be rejected based on an expiry timestamp");
   assert.notEqual(limiter, -1, "message rate limiter must exist");
-  assert.ok(lookup < expiry && expiry < limiter, "token hash and expiry checks must precede rate limiting");
+  assert.ok(lookup < limiter, "token hash verification must precede rate limiting");
   assert.ok(guestTokenHelper.includes('"SHA-256"'));
 });
 
-test("guest attachment actions hash bearer tokens and reject expired sessions", () => {
+test("guest attachment actions hash bearer tokens without expiry enforcement", () => {
   assert.ok(attachmentFunction.includes('import { hashGuestToken } from "../_shared/guest-token.ts";'));
-  assert.match(
-    attachmentFunction,
-    /\.eq\("token_hash", await hashGuestToken\(token\)\)\s*\.gt\("expires_at", new Date\(\)\.toISOString\(\)\)/,
-  );
+  assert.ok(attachmentFunction.includes('.eq("token_hash", await hashGuestToken(token))'));
+  assert.ok(!attachmentFunction.includes('.gt("expires_at", new Date().toISOString())'));
   assert.ok(migration.includes("token_hash text not null unique"));
   assert.ok(migration.includes("create extension if not exists pgcrypto with schema extensions"));
   assert.ok(migration.includes("extensions.digest(convert_to(v_token, 'UTF8'), 'sha256')"));
@@ -224,29 +230,29 @@ test("chat-start rate limits Turnstile verification attempts using keyed IP iden
 });
 
 
-test("guest widget clears expired chat sessions and reports rate-limit failures", () => {
+test("guest widget clears invalid chat sessions and reports rate-limit failures", () => {
   const readFlow = guestWidget.slice(guestWidget.indexOf("const loadMessages"), guestWidget.indexOf("loadRef.current = loadMessages"));
   assert.ok(readFlow.includes('status === 401'));
-  assert.ok(readFlow.includes('sessionStorage.removeItem("nexus_chat_room")'));
+  assert.ok(readFlow.includes('localStorage.removeItem("nexus_chat_room")'));
   assert.ok(readFlow.includes("setSessionToken(null)"));
   assert.ok(readFlow.includes("setStarted(false)"));
   assert.ok(readFlow.includes('status === 429'));
   assert.ok(readFlow.includes('status === 503'));
 });
 
-test("guest message reads are authenticated and rate limited through chat-read", () => {
+test("guest message reads are authenticated and rate limited without expiry enforcement", () => {
   const lookup = readFunction.indexOf('.eq("token_hash", await hashGuestToken(token))');
   const expiry = readFunction.indexOf('.gt("expires_at", new Date().toISOString())');
   const limiter = readFunction.indexOf("limiter.limit(roomId)");
   const rpc = readFunction.indexOf('admin.rpc("chat_get_messages"');
   assert.ok(readFunction.includes('import { hashGuestToken } from "../_shared/guest-token.ts";'));
-  assert.ok(lookup !== -1 && expiry > lookup && limiter > expiry && rpc > limiter);
+  assert.ok(lookup !== -1 && expiry === -1 && limiter > lookup && rpc > limiter);
   assert.ok(readFunction.includes('prefix: "nexus-lounge:guest-chat-read"'));
   assert.ok(readFunction.includes('Ratelimit.slidingWindow(30, "1 m")'));
   assert.ok(guestWidget.includes('supabase.functions.invoke("chat-read"'));
   assert.ok(!guestWidget.includes('supabase.rpc("chat_get_messages"'));
   assert.ok(guestWidget.includes("setInterval(loadMessages, 5000)"));
-  assert.ok(migration.includes("grant execute on function public.chat_get_messages(uuid, text) to service_role"));
+  assert.ok(neverExpireMigration.includes("grant execute on function public.chat_get_messages"));
 });
 
 test("all guest token checks use a one-way hash instead of storing bearer secrets", () => {
