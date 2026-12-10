@@ -23,6 +23,14 @@ const startFunction = await readFile(
   new URL("../../supabase/functions/chat-start/index.ts", import.meta.url),
   "utf8",
 );
+const appShell = await readFile(
+  new URL("../../src/App.jsx", import.meta.url),
+  "utf8",
+);
+const homePage = await readFile(
+  new URL("../../src/pages/Home.jsx", import.meta.url),
+  "utf8",
+);
 const guestWidget = await readFile(
   new URL("../../src/components/lounge/SupportChatWidget.jsx", import.meta.url),
   "utf8",
@@ -336,4 +344,13 @@ test("Vercel enforces baseline CSP protections and keeps the report-only policy"
   };
   assert.ok(!directiveTokens(enforced, "img-src").includes("https:"), "enforced image policy must not allow every HTTPS origin");
   assert.ok(!directiveTokens(enforced, "media-src").includes("https:"), "enforced media policy must not allow every HTTPS origin");
+});
+
+
+test("guest support chat is mounted exactly once across the app shell and home page", () => {
+  const appInstances = appShell.match(/<SupportChatWidget\\s*\\/>/g) || [];
+  const homeInstances = homePage.match(/<SupportChatWidget\\s*\\/>/g) || [];
+  assert.equal(appInstances.length, 1, "the global app shell must own the single chat widget instance");
+  assert.equal(homeInstances.length, 0, "the home page must not mount a second chat widget");
+  assert.doesNotMatch(homePage, /import SupportChatWidget from ["']@\\/components\\/lounge\\/SupportChatWidget["']/);
 });
