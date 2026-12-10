@@ -165,3 +165,32 @@ revoke all privileges on function public.rls_auto_enable()
 alter function public.is_admin() set search_path = '';
 revoke all privileges on function public.is_admin() from public, anon;
 grant execute on function public.is_admin() to authenticated, service_role;
+
+-- Keep the auth trigger function independent of caller-controlled schemas.
+alter function public.handle_new_user() set search_path = '';
+
+-- The staff support panel uses Supabase Realtime for room and message updates.
+-- The isolated staging baseline may not have preserved publication membership.
+do $publication$
+begin
+  if exists (select 1 from pg_catalog.pg_publication where pubname = 'supabase_realtime') then
+    if not exists (
+      select 1 from pg_catalog.pg_publication_tables
+      where pubname = 'supabase_realtime'
+        and schemaname = 'public'
+        and tablename = 'chat_rooms'
+    ) then
+      execute 'alter publication supabase_realtime add table public.chat_rooms';
+    end if;
+
+    if not exists (
+      select 1 from pg_catalog.pg_publication_tables
+      where pubname = 'supabase_realtime'
+        and schemaname = 'public'
+        and tablename = 'support_messages'
+    ) then
+      execute 'alter publication supabase_realtime add table public.support_messages';
+    end if;
+  end if;
+end;
+$publication$;
