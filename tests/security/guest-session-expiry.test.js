@@ -252,7 +252,7 @@ test("guest message reads are authenticated and rate limited without expiry enfo
   assert.ok(guestWidget.includes('supabase.functions.invoke("chat-read"'));
   assert.ok(!guestWidget.includes('supabase.rpc("chat_get_messages"'));
   assert.ok(guestWidget.includes("setInterval(loadMessages, 5000)"));
-  assert.ok(neverExpireMigration.includes("grant execute on function public.chat_get_messages"));
+  assert.ok(migration.includes("grant execute on function public.chat_get_messages(uuid, text) to service_role"));
 });
 
 test("all guest token checks use a one-way hash instead of storing bearer secrets", () => {
