@@ -8,11 +8,26 @@ import AttachmentContent from "@/components/lounge/AttachmentContent";
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 export default function SupportChatWidget() {
+  // Restore the saved guest session synchronously before the first render.
+  // This prevents the start form/Turnstile flow from appearing during the
+  // post-refresh effect window before the browser session has been restored.
+  const [savedSession] = useState(() => {
+    try {
+      const saved = localStorage.getItem("nexus_chat_room");
+      if (!saved) return null;
+      const parsed = JSON.parse(saved);
+      if (parsed?.id && parsed?.token && parsed?.name) return parsed;
+      localStorage.removeItem("nexus_chat_room");
+    } catch (storageError) {
+      console.warn("Unable to restore guest chat session from browser storage:", storageError);
+    }
+    return null;
+  });
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [started, setStarted] = useState(false);
-  const [roomId, setRoomId] = useState(null);
-  const [sessionToken, setSessionToken] = useState(null);
+  const [name, setName] = useState(savedSession?.name || "");
+  const [started, setStarted] = useState(Boolean(savedSession));
+  const [roomId, setRoomId] = useState(savedSession?.id || null);
+  const [sessionToken, setSessionToken] = useState(savedSession?.token || null);
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -32,30 +47,6 @@ export default function SupportChatWidget() {
   const sigRef = useRef("");
   const turnstileRef = useRef(null);
   const turnstileWidgetRef = useRef(null);
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("nexus_chat_room");
-      if (!saved) return;
-      try {
-        const parsed = JSON.parse(saved);
-        if (parsed.id && parsed.token && parsed.name) {
-          setRoomId(parsed.id);
-          setSessionToken(parsed.token);
-          setName(parsed.name);
-          setStarted(true);
-        } else {
-          // Old room-only sessions are no longer authorized; start a fresh guest session.
-          localStorage.removeItem("nexus_chat_room");
-        }
-      } catch {
-        localStorage.removeItem("nexus_chat_room");
-      }
-    } catch (storageError) {
-      console.warn("Unable to read guest chat session from browser storage:", storageError);
-      setNotice("Browser storage is unavailable. You can still start a chat, but it may not be remembered after closing your browser.");
-    }
-  }, []);
 
   useEffect(() => {
     if (!open || started) return;
