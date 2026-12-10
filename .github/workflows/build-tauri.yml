@@ -21,12 +21,23 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Verify Supabase build configuration
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:VITE_SUPABASE_URL)) { throw "Missing VITE_SUPABASE_URL repository secret." }
+          if ([string]::IsNullOrWhiteSpace($env:VITE_SUPABASE_ANON_KEY)) { throw "Missing VITE_SUPABASE_ANON_KEY repository secret." }
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+
       - name: Build Windows NSIS installer
         uses: tauri-apps/tauri-action@v0
         with:
           args: --bundles nsis
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
