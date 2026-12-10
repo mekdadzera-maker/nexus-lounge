@@ -207,7 +207,7 @@ Deno.serve(async (req) => {
         });
       }
 
-      const safeName = filename.trim().replace(/[^a-zA-Z0-9._-]/g, "_") || "attachment";
+      const safeName = filename.trim().replace(/[^a-zA-Z0-9._-]/g, "_").replace(/\.{2,}/g, "_") || "attachment";
       const objectPath = `${room_id}/${crypto.randomUUID()}-${safeName}`;
       const { data, error } = await admin.storage.from("chat-attachments")
         .createSignedUploadUrl(objectPath, { upsert: false });
