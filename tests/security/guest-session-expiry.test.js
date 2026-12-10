@@ -138,6 +138,7 @@ test("attachment cleanup and downloads reject unsafe room object paths", () => {
   assert.ok(attachmentFunction.includes("function isValidRoomObjectPath("));
   assert.ok(attachmentFunction.includes('!filename.includes("' + backslash + backslash + '")'), "backslashes must be rejected");
   assert.ok(attachmentFunction.includes('!filename.includes("..")'), "traversal markers must be rejected");
+  assert.ok(attachmentFunction.includes('.replace(/\\.{2,}/g, "_")'), "uploaded filenames must not create paths rejected by the download validator");
   assert.ok(attachmentFunction.includes("if (!isValidRoomObjectPath(path, room_id))"));
   assert.ok(attachmentFunction.includes("if (!isValidRoomObjectPath(objectPath, room_id))"));
 });
