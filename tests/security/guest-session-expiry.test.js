@@ -32,6 +32,11 @@ const staffWidget = await readFile(
   "utf8",
 );
 
+const vercelConfig = JSON.parse(await readFile(
+  new URL("../../vercel.json", import.meta.url),
+  "utf8",
+));
+
 const messageFunction = await readFile(
   new URL("../../supabase/functions/chat-message/index.ts", import.meta.url),
   "utf8",
@@ -291,4 +296,29 @@ test("guest and staff uploads normalize MediaRecorder MIME parameters", () => {
     assert.ok(uploadFlow.includes("contentType: mimeType"));
     assert.ok(uploadFlow.includes("file_mime: mimeType"));
   }
+});
+
+
+test("Vercel enforces baseline CSP protections and keeps the report-only policy", () => {
+  const headers = vercelConfig.headers.find((entry) => entry.source === "/(.*)")?.headers ?? [];
+  const headerValue = (name) => headers.find((header) => header.key.toLowerCase() === name.toLowerCase())?.value ?? "";
+  const enforced = headerValue("Content-Security-Policy");
+  const reportOnly = headerValue("Content-Security-Policy-Report-Only");
+  assert.ok(enforced, "an enforcing CSP must be configured");
+  assert.ok(reportOnly, "the report-only CSP must remain available during rollout");
+  for (const directive of [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'self'",
+    "script-src 'self' https://challenges.cloudflare.com",
+    "worker-src 'self' blob:",
+  ]) {
+    assert.ok(enforced.includes(directive), `enforcing CSP must include ${directive}`);
+    assert.ok(reportOnly.includes(directive), `report-only CSP must include ${directive}`);
+  }
+  assert.ok(enforced.includes("https://*.supabase.co"), "Supabase must remain an allowed application origin");
+  assert.ok(!enforced.includes("img-src 'self' data: blob: https:"), "enforced image policy must not allow every HTTPS origin");
+  assert.ok(!enforced.includes("media-src 'self' blob: https:"), "enforced media policy must not allow every HTTPS origin");
 });
