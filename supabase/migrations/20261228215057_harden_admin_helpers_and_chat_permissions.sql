@@ -105,5 +105,3 @@ revoke all on function public.rls_auto_enable() from public, anon, authenticated
 revoke all on function public.is_admin() from public, anon, authenticated;
 
 commit;
-
-[executed on device: DESKTOP-2IMVUMP (ec24f41d-66ad-44ca-9268-9d61aa137e35)]
