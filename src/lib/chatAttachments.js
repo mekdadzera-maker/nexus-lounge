@@ -50,5 +50,3 @@ export function safeChatFileExtension(fileName, fallback = "bin") {
   const extension = String(fileName || "").split(".").pop()?.toLowerCase() || fallback;
   return /^[a-z0-9]{1,10}$/.test(extension) ? extension : fallback;
 }
-
-[executed on device: DESKTOP-2IMVUMP (ec24f41d-66ad-44ca-9268-9d61aa137e35)]
