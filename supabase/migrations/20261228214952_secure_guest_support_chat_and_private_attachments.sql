@@ -310,5 +310,3 @@ revoke all on function public.get_chat_messages(uuid) from public, anon, authent
 revoke all on function public.send_customer_message(uuid, text, text, text, text, text) from public, anon, authenticated;
 
 commit;
-
-[executed on device: DESKTOP-2IMVUMP (ec24f41d-66ad-44ca-9268-9d61aa137e35)]
