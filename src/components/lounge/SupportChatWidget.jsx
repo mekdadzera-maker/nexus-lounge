@@ -291,5 +291,3 @@ export default function SupportChatWidget() {
     </div>
   );
 }
-
-[executed on device: DESKTOP-2IMVUMP (ec24f41d-66ad-44ca-9268-9d61aa137e35)]
