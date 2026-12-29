@@ -234,15 +234,38 @@ function WalkinModal({ data, tiers, date, onClose, onCreated }) {
 
 function ClearModal({ booking, stationName, onClose, onClear }) {
   const { t } = useLang();
+  const startTime = (booking.start_time || "").slice(0, 5);
+  const endTime = (booking.end_time || "").slice(0, 5);
+  const toMinutes = (value) => {
+    if (!value || !/^\\d{2}:\\d{2}$/.test(value)) return null;
+    const [hours, minutes] = value.split(":").map(Number);
+    return hours * 60 + minutes;
+  };
+  const startMinutes = toMinutes(startTime);
+  let endMinutes = toMinutes(endTime);
+  if (startMinutes !== null && endMinutes !== null && endMinutes <= startMinutes) endMinutes += 1440;
+  const durationMinutes = startMinutes !== null && endMinutes !== null ? endMinutes - startMinutes : null;
+  const durationLabel = durationMinutes !== null ? `${Math.floor(durationMinutes / 60)}h ${durationMinutes % 60}m` : "—";
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
       <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#101012] p-6 text-center" onClick={(e) => e.stopPropagation()}>
         <Trash2 className="mx-auto h-8 w-8 text-red-400" />
         <p className="mt-3 text-base font-semibold text-white">{booking.full_name}</p>
         <p className="text-sm text-white/60">{stationName}</p>
-        <div className="mt-4 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-start">
-          <p className="text-[10px] uppercase tracking-wider text-white/40">{t("adm.sc.startTime")}</p>
-          <p className="text-sm font-semibold text-white">{booking.start_time}</p>
+        <div className="mt-4 grid grid-cols-2 gap-2 text-start">
+          <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
+            <p className="text-[10px] uppercase tracking-wider text-white/40">{t("adm.sc.startTime")}</p>
+            <p className="text-sm font-semibold text-white">{startTime || "—"}</p>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
+            <p className="text-[10px] uppercase tracking-wider text-white/40">End time</p>
+            <p className="text-sm font-semibold text-white">{endTime || "—"}</p>
+          </div>
+          <div className="col-span-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
+            <p className="text-[10px] uppercase tracking-wider text-white/40">Session duration</p>
+            <p className="text-sm font-semibold text-white">{durationLabel}</p>
+          </div>
         </div>
         <div className="mt-5 flex gap-2">
           <button onClick={onClose} className="flex-1 rounded-xl border border-white/10 bg-white/5 py-2.5 text-sm font-medium text-white/70 hover:bg-white/10">{t("admin.cancel")}</button>
