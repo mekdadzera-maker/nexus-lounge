@@ -261,6 +261,17 @@ function EditModal({ tier, onClose, onSave }) {
               onChange={(e) => setForm({ ...form, end_time: e.target.value })}
             />
           </label>
+
+          <label className="block space-y-1 text-xs text-white/60">
+            Session duration (minutes)
+            <input
+              type="number"
+              min="1"
+              className={inputCls}
+              value={form.duration_minutes}
+              onChange={(e) => setForm({ ...form, duration_minutes: Math.max(1, Number(e.target.value) || 1) })}
+            />
+          </label>
         </div>
 
         <button
@@ -297,7 +308,7 @@ function AddModal({ onClose, onCreated }) {
       await createLocalPricingTier({
         ...form,
         price: Number(form.price) || 0,
-        duration_minutes: 60,
+        duration_minutes: Math.max(1, Number(form.duration_minutes) || 60),
       });
       onCreated();
     } catch (error) {
