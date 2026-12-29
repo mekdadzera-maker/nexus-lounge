@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { CalendarRange, Plus, Loader2, X, Trash2, WifiOff } from "lucide-react";
+import { CalendarRange, Plus, Loader2, X, Trash2, WifiOff, Clock } from "lucide-react";
 import { tiersForStation, computeEndTime, isWithinTierHours } from "@/lib/pricing";
 import { supabase } from "@/lib/supabaseClient";
 import { useLang } from "@/lib/i18n";
@@ -10,6 +10,7 @@ import {
   getLocalPricingTiers,
   createLocalBooking,
   deleteLocalBooking,
+  updateLocalBooking,
   updateLocalStationStatus,
   pullFromCloud,
 } from "@/lib/localSync";
@@ -144,6 +145,11 @@ export default function SchedulerPanel() {
           booking={clearBk}
           stationName={stationName(clearBk.station_id)}
           onClose={() => setClearBk(null)}
+          onSave={async (times) => {
+            await updateLocalBooking({ id: clearBk.id, ...times });
+            setClearBk(null);
+            await load();
+          }}
           onClear={async () => {
             await deleteLocalBooking(clearBk.id);
             await updateLocalStationStatus(clearBk.station_id, "Available");
@@ -232,45 +238,73 @@ function WalkinModal({ data, tiers, date, onClose, onCreated }) {
   );
 }
 
-function ClearModal({ booking, stationName, onClose, onClear }) {
+function ClearModal({ booking, stationName, onClose, onSave, onClear }) {
   const { t } = useLang();
-  const startTime = (booking.start_time || "").slice(0, 5);
-  const endTime = (booking.end_time || "").slice(0, 5);
+  const [startTime, setStartTime] = useState((booking.start_time || "10:00").slice(0, 5));
+  const [endTime, setEndTime] = useState((booking.end_time || "").slice(0, 5));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const toMinutes = (value) => {
-    if (!value || !/^\\d{2}:\\d{2}$/.test(value)) return null;
-    const [hours, minutes] = value.split(":").map(Number);
-    return hours * 60 + minutes;
+    if (!/^\d{2}:\d{2}$/.test(value || "")) return null;
+    const [h, m] = value.split(":").map(Number);
+    return h * 60 + m;
   };
   const startMinutes = toMinutes(startTime);
-  let endMinutes = toMinutes(endTime);
-  if (startMinutes !== null && endMinutes !== null && endMinutes <= startMinutes) endMinutes += 1440;
-  const durationMinutes = startMinutes !== null && endMinutes !== null ? endMinutes - startMinutes : null;
-  const durationLabel = durationMinutes !== null ? `${Math.floor(durationMinutes / 60)}h ${durationMinutes % 60}m` : "—";
-
+  const rawEnd = toMinutes(endTime);
+  const endMinutes = startMinutes !== null && rawEnd !== null ? (rawEnd <= startMinutes ? rawEnd + 1440 : rawEnd) : null;
+  const duration = startMinutes !== null && endMinutes !== null ? endMinutes - startMinutes : null;
+  const durationLabel = duration !== null ? Math.floor(duration / 60) + "h " + (duration % 60) + "m" : "—";
+  const save = async () => {
+    if (saving) return;
+    if (startMinutes === null || endMinutes === null || duration <= 0 || duration > 1440) {
+      setError("Enter valid times. Session duration must be between 1 minute and 24 hours.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      await onSave({ start_time: startTime, end_time: endTime });
+    } catch (err) {
+      console.error("Booking time update failed:", err);
+      setError(err?.message || "Could not save session times.");
+      setSaving(false);
+    }
+  };
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
-      <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#101012] p-6 text-center" onClick={(e) => e.stopPropagation()}>
-        <Trash2 className="mx-auto h-8 w-8 text-red-400" />
-        <p className="mt-3 text-base font-semibold text-white">{booking.full_name}</p>
-        <p className="text-sm text-white/60">{stationName}</p>
-        <div className="mt-4 grid grid-cols-2 gap-2 text-start">
-          <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
-            <p className="text-[10px] uppercase tracking-wider text-white/40">{t("adm.sc.startTime")}</p>
-            <p className="text-sm font-semibold text-white">{startTime || "—"}</p>
-          </div>
-          <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
-            <p className="text-[10px] uppercase tracking-wider text-white/40">End time</p>
-            <p className="text-sm font-semibold text-white">{endTime || "—"}</p>
-          </div>
-          <div className="col-span-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
-            <p className="text-[10px] uppercase tracking-wider text-white/40">Session duration</p>
-            <p className="text-sm font-semibold text-white">{durationLabel}</p>
-          </div>
+      <div className="w-full max-w-lg rounded-3xl border border-white/10 bg-[#101012] p-6 sm:p-8" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-6 text-center">
+          <Trash2 className="mx-auto h-10 w-10 text-amber-300" />
+          <p className="mt-4 text-2xl font-bold text-white">{booking.full_name}</p>
+          <p className="mt-1 text-lg text-white/60">{stationName}</p>
         </div>
-        <div className="mt-5 flex gap-2">
-          <button onClick={onClose} className="flex-1 rounded-xl border border-white/10 bg-white/5 py-2.5 text-sm font-medium text-white/70 hover:bg-white/10">{t("admin.cancel")}</button>
-          <button onClick={onClear} className="flex-1 rounded-xl bg-red-500 py-2.5 text-sm font-semibold text-white hover:bg-red-400">{t("adm.sc.clear")}</button>
+        <div className="space-y-3">
+          <label className="block rounded-2xl border border-white/10 bg-white/5 p-4">
+            <span className="mb-3 block text-sm font-semibold uppercase tracking-wide text-white/45">Start time</span>
+            <span className="flex items-center justify-between gap-3">
+              <input type="time" value={startTime} onChange={(e) => { setStartTime(e.target.value); setError(""); }} className="w-full bg-transparent text-2xl font-bold text-white outline-none [color-scheme:dark]" />
+              <Clock className="h-7 w-7 shrink-0 text-white" />
+            </span>
+          </label>
+          <label className="block rounded-2xl border border-white/10 bg-white/5 p-4">
+            <span className="mb-3 block text-sm font-semibold uppercase tracking-wide text-white/45">End time</span>
+            <span className="flex items-center justify-between gap-3">
+              <input type="time" value={endTime} onChange={(e) => { setEndTime(e.target.value); setError(""); }} className="w-full bg-transparent text-2xl font-bold text-white outline-none [color-scheme:dark]" />
+              <Clock className="h-7 w-7 shrink-0 text-white" />
+            </span>
+          </label>
+          <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-4 text-lg text-white/70">
+            Game duration: <span className="font-bold text-white">{durationLabel}</span>
+          </div>
+          {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
         </div>
+        <div className="mt-6 grid grid-cols-2 gap-3">
+          <button onClick={onClose} disabled={saving} className="rounded-2xl border border-white/10 bg-white/5 py-4 text-base font-semibold text-white/70 hover:bg-white/10 disabled:opacity-50">{t("admin.cancel")}</button>
+          <button onClick={save} disabled={saving} className="rounded-2xl bg-emerald-500 py-4 text-base font-bold text-white hover:bg-emerald-400 disabled:opacity-50">
+            {saving ? <Loader2 className="mx-auto h-5 w-5 animate-spin" /> : "Save changes"}
+          </button>
+        </div>
+        <button onClick={onClear} disabled={saving} className="mt-3 w-full rounded-2xl bg-red-500/15 py-4 text-base font-bold text-rose-300 hover:bg-red-500/25 disabled:opacity-50">Clear booking</button>
       </div>
     </div>
   );

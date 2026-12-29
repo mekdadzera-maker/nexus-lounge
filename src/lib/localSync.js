@@ -405,6 +405,17 @@ export async function createLocalBooking(booking) {
   return id;
 }
 
+export async function updateLocalBooking(booking) {
+  const changes = { start_time: booking.start_time, end_time: booking.end_time };
+  if (!isTauri()) {
+    const { error } = await supabase.from("bookings").update(changes).eq("id", booking.id);
+    if (error) throw error;
+    return;
+  }
+  const db = await getDB();
+  await db.execute("UPDATE bookings SET start_time = ?, end_time = ?, dirty = 1 WHERE id = ?", [changes.start_time, changes.end_time, String(booking.id)]);
+  pushToCloud().catch(console.error);
+}
 export async function deleteLocalBooking(id) {
   if (!isTauri()) {
     const { error } = await supabase.from("bookings").delete().eq("id", id);
