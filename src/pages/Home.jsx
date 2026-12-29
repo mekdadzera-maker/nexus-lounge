@@ -47,10 +47,13 @@ export default function Home() {
   const [tiers, setTiers] = useState([]);
   const stationsRef = useRef(null);
   const { user, isAuthenticated } = useAuth();
-  const [isOffline, setIsOffline] = useState(!navigator.onLine);
+  const [isOffline, setIsOffline] = useState(false);
 
   useEffect(() => {
-    const goOnline = () => setIsOffline(false);
+    const goOnline = async () => {
+      const { error } = await supabase.from("stations").select("id").limit(1);
+      setIsOffline(Boolean(error));
+    };
     const goOffline = () => setIsOffline(true);
     window.addEventListener("online", goOnline);
     window.addEventListener("offline", goOffline);
@@ -83,6 +86,11 @@ export default function Home() {
           setStations(stationsResult.data || []);
           setSettings(settingsResult.data?.[0] || null);
           setTiers(tiersResult.data || []);
+          // navigator.onLine can be false even while the browser can reach Supabase.
+          // Only show the offline banner when every public data request failed.
+          setIsOffline(Boolean(
+            stationsResult.error && settingsResult.error && tiersResult.error
+          ));
         }
       } catch (error) {
         console.error("Home data loading failed:", error);
