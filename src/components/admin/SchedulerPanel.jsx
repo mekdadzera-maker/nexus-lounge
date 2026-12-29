@@ -262,49 +262,48 @@ function ClearModal({ booking, stationName, onClose, onSave, onClear }) {
     }
     setSaving(true);
     setError("");
-    try {
-      await onSave({ start_time: startTime, end_time: endTime });
-    } catch (err) {
+    try { await onSave({ start_time: startTime, end_time: endTime }); }
+    catch (err) {
       console.error("Booking time update failed:", err);
       setError(err?.message || "Could not save session times.");
       setSaving(false);
     }
   };
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
-      <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#101012] p-5" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4" onClick={onClose}>
+      <div className="my-auto w-full max-w-sm rounded-2xl border border-white/10 bg-[#101012] p-5" onClick={(e) => e.stopPropagation()}>
         <div className="mb-4 text-center">
           <Trash2 className="mx-auto h-8 w-8 text-amber-300" />
-          <p className="mt-3 text-lg font-bold text-white">{booking.full_name}</p>
-          <p className="mt-1 text-sm text-white/60">{stationName}</p>
+          <p className="mt-3 text-base font-semibold text-white">{booking.full_name}</p>
+          <p className="text-sm text-white/60">{stationName}</p>
         </div>
-        <div className="space-y-2.5">
-          <label className="block rounded-xl border border-white/10 bg-white/5 p-3">
-            <span className="mb-2 block text-xs font-semibold uppercase tracking-wide text-white/45">Start time</span>
-            <span className="flex items-center justify-between gap-3">
-              <input type="time" value={startTime} onChange={(e) => { setStartTime(e.target.value); setError(""); }} className="w-full bg-transparent text-lg font-bold text-white outline-none [color-scheme:dark]" />
+        <div className="space-y-2">
+          <label className="block rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
+            <span className="mb-1.5 block text-[10px] font-semibold uppercase tracking-wide text-white/45">Start time</span>
+            <span className="flex items-center justify-between gap-2">
+              <input type="time" value={startTime} onChange={(e) => { setStartTime(e.target.value); setError(""); }} className="w-full bg-transparent text-base font-semibold text-white outline-none [color-scheme:dark]" />
               <Clock className="h-5 w-5 shrink-0 text-white" />
             </span>
           </label>
-          <label className="block rounded-2xl border border-white/10 bg-white/5 p-4">
-            <span className="mb-3 block text-sm font-semibold uppercase tracking-wide text-white/45">End time</span>
-            <span className="flex items-center justify-between gap-3">
-              <input type="time" value={endTime} onChange={(e) => { setEndTime(e.target.value); setError(""); }} className="w-full bg-transparent text-2xl font-bold text-white outline-none [color-scheme:dark]" />
-              <Clock className="h-7 w-7 shrink-0 text-white" />
+          <label className="block rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
+            <span className="mb-1.5 block text-[10px] font-semibold uppercase tracking-wide text-white/45">End time</span>
+            <span className="flex items-center justify-between gap-2">
+              <input type="time" value={endTime} onChange={(e) => { setEndTime(e.target.value); setError(""); }} className="w-full bg-transparent text-base font-semibold text-white outline-none [color-scheme:dark]" />
+              <Clock className="h-5 w-5 shrink-0 text-white" />
             </span>
           </label>
-          <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-sm text-white/70">
-            Game duration: <span className="font-bold text-white">{durationLabel}</span>
+          <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white/70">
+            Game duration: <span className="font-semibold text-white">{durationLabel}</span>
           </div>
-          {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+          {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
         </div>
         <div className="mt-4 grid grid-cols-2 gap-2">
-          <button onClick={onClose} disabled={saving} className="rounded-xl border border-white/10 bg-white/5 py-3 text-sm font-semibold text-white/70 hover:bg-white/10 disabled:opacity-50">{t("admin.cancel")}</button>
-          <button onClick={save} disabled={saving} className="rounded-xl bg-emerald-500 py-3 text-sm font-bold text-white hover:bg-emerald-400 disabled:opacity-50">
-            {saving ? <Loader2 className="mx-auto h-5 w-5 animate-spin" /> : "Save changes"}
+          <button onClick={onClose} disabled={saving} className="rounded-xl border border-white/10 bg-white/5 py-2.5 text-sm font-medium text-white/70 hover:bg-white/10 disabled:opacity-50">{t("admin.cancel")}</button>
+          <button onClick={save} disabled={saving} className="rounded-xl bg-emerald-500 py-2.5 text-sm font-semibold text-white hover:bg-emerald-400 disabled:opacity-50">
+            {saving ? <Loader2 className="mx-auto h-4 w-4 animate-spin" /> : "Save changes"}
           </button>
         </div>
-        <button onClick={onClear} disabled={saving} className="mt-2 w-full rounded-xl bg-red-500/15 py-3 text-sm font-bold text-rose-300 hover:bg-red-500/25 disabled:opacity-50">Clear booking</button>
+        <button onClick={onClear} disabled={saving} className="mt-2.5 w-full rounded-xl bg-red-500/15 py-2.5 text-sm font-semibold text-rose-300 hover:bg-red-500/25 disabled:opacity-50">Clear booking</button>
       </div>
     </div>
   );
