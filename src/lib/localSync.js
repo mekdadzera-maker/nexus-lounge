@@ -636,11 +636,12 @@ export async function updateLocalPricingTier(tier) {
 
   await db.execute(
     `UPDATE pricing_tiers
-     SET label = ?, price = ?, start_time = ?, end_time = ?, dirty = 1
+     SET label = ?, price = ?, duration_minutes = ?, start_time = ?, end_time = ?, dirty = 1
      WHERE id = ?`,
     [
       tier.label,
       Number(tier.price) || 0,
+      Math.max(1, Number(tier.duration_minutes) || 60),
       tier.start_time || null,
       tier.end_time || null,
       String(tier.id)

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { CalendarRange, Plus, Loader2, X, Trash2, WifiOff } from "lucide-react";
-import { tiersForStation, computeEndTime } from "@/lib/pricing";
+import { tiersForStation, computeEndTime, isWithinTierHours } from "@/lib/pricing";
 import { supabase } from "@/lib/supabaseClient";
 import { useLang } from "@/lib/i18n";
 import { localizedName } from "@/lib/stationI18n";
@@ -163,10 +163,16 @@ function WalkinModal({ data, tiers, date, onClose, onCreated }) {
   const [tierId, setTierId] = useState(tiers[0]?.id || "");
   const [qty, setQty] = useState(1);
   const [saving, setSaving] = useState(false);
-  const tier = tiers.find((x) => x.id === tierId);
+  const [timeError, setTimeError] = useState("");
+  const tier = tiers.find((x) => String(x.id) === String(tierId));
 
   const create = async () => {
     if (!name.trim() || !tier || saving) return;
+    if (!isWithinTierHours(time, tier.start_time, tier.end_time)) {
+      setTimeError(`This pricing option is available for start times between ${tier.start_time} and ${tier.end_time}.`);
+      return;
+    }
+    setTimeError("");
 
     setSaving(true);
 
@@ -205,11 +211,14 @@ function WalkinModal({ data, tiers, date, onClose, onCreated }) {
         </div>
         <div className="space-y-3">
           <input placeholder={t("adm.sc.customerPh")} value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white outline-none" />
-          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white outline-none [color-scheme:dark]" />
-          <select value={tierId} onChange={(e) => setTierId(e.target.value)} className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white outline-none">
+          <input type="time" value={time} onChange={(e) => { setTime(e.target.value); setTimeError(""); }} className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white outline-none [color-scheme:dark]" />
+          <select value={tierId} onChange={(e) => { setTierId(e.target.value); setTimeError(""); }} className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white outline-none">
             {tiers.map((tr) => <option key={tr.id} value={tr.id} className="bg-[#101012]">{tr.label} · {tr.price} DA</option>)}
           </select>
+          {tier?.start_time && tier?.end_time && <p className="text-xs text-blue-300/80">This option accepts start times from {tier.start_time} to {tier.end_time}.</p>}
+          {timeError && <p className="text-xs text-red-300">{timeError}</p>}
           <input type="number" min="1" value={qty} onChange={(e) => setQty(Math.max(1, parseInt(e.target.value) || 1))} className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white outline-none" />
+          {tier && time && <p className="text-xs text-white/60">Session ends at <span className="font-semibold text-white">{computeEndTime(time, tier.duration_minutes, qty)}</span> ({tier.duration_minutes || 60} min × {qty}).</p>}
           <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-4 py-3">
             <span className="text-sm text-white/60">{t("conf.total")}</span>
             <span className="font-heading text-xl font-bold text-white">{(tier?.price || 0) * qty} DA</span>

@@ -28,6 +28,20 @@ function toHHMM(mins) {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
+// A pricing tier may restrict when bookings using that tier can START.
+// Supports overnight windows (for example 18:00 → 02:00). End is exclusive.
+export function isWithinTierHours(time, start, end) {
+  if (!time || !start || !end) return true;
+  const value = toMinutes(time);
+  const from = toMinutes(start);
+  const until = toMinutes(end);
+  if (value == null || from == null || until == null) return true;
+  if (from === until) return true;
+  return until > from
+    ? value >= from && value < until
+    : value >= from || value < until;
+}
+
 export function computeEndTime(startTime, durationMin, quantity = 1) {
   if (!durationMin || !startTime) return null;
   const start = toMinutes(startTime);
