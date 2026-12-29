@@ -1,8 +1,9 @@
 import Database from "@tauri-apps/plugin-sql";
 import { isTauri } from "@tauri-apps/api/core";
 
-const WEB = !isTauri();
 import { supabase } from "@/lib/supabaseClient";
+
+const WEB = !isTauri();
 
 let dbPromise;
 let syncRunning = false;
