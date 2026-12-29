@@ -1,7 +1,6 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { supabase } from '@/lib/supabaseClient';
-import { invoke } from "@tauri-apps/api/core";
-import { getOfflineCredential } from "@/lib/offlineAuth";
+import { getOfflineCredential, verifyOfflineLogin } from "@/lib/offlineAuth";
 
 const AuthContext = createContext(null);
 
@@ -90,10 +89,7 @@ export const AuthProvider = ({ children }) => {
       throw new Error("No offline account found for this email.");
     }
 
-    const identity = await invoke("verify_offline_login", {
-      signed,
-      password,
-    });
+    const identity = await verifyOfflineLogin(signed, password);
 
     const offlineUser = {
       id: identity.user_id,
@@ -118,10 +114,7 @@ export const AuthProvider = ({ children }) => {
       throw new Error("No offline account found for this email.");
     }
 
-    const identity = await invoke("verify_offline_login", {
-      signed,
-      password,
-    });
+    const identity = await verifyOfflineLogin(signed, password);
 
     const { data: { session }, error } = await supabase.auth.getSession();
 
