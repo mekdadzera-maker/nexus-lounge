@@ -179,6 +179,7 @@ function EditModal({ tier, onClose, onSave }) {
     ...tier,
     start_time: tier.start_time || "",
     end_time: tier.end_time || "",
+    duration_minutes: tier.duration_minutes || 60,
   });
   const [saving, setSaving] = useState(false);
 
@@ -190,6 +191,7 @@ function EditModal({ tier, onClose, onSave }) {
       await onSave({
         ...form,
         price: Number(form.price) || 0,
+        duration_minutes: Math.max(1, Number(form.duration_minutes) || 60),
         start_time: form.start_time || null,
         end_time: form.end_time || null,
       });
@@ -283,6 +285,7 @@ function AddModal({ onClose, onCreated }) {
     price: "",
     start_time: "",
     end_time: "",
+    duration_minutes: 60,
   });
   const [saving, setSaving] = useState(false);
 
@@ -368,6 +371,17 @@ function AddModal({ onClose, onCreated }) {
               type="time"
               value={form.end_time}
               onChange={(e) => setForm({ ...form, end_time: e.target.value })}
+              className={inputCls}
+            />
+          </label>
+
+          <label className="block space-y-1 text-xs text-white/60">
+            Session duration (minutes)
+            <input
+              type="number"
+              min="1"
+              value={form.duration_minutes}
+              onChange={(e) => setForm({ ...form, duration_minutes: Math.max(1, Number(e.target.value) || 1) })}
               className={inputCls}
             />
           </label>
