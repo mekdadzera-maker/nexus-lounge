@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Calendar, Clock, User, Phone, AlertCircle, Loader2, Check, Minus, Plus, Facebook } from "lucide-react";
-import { generateReservationCode, computeEndTime } from "@/lib/pricing";
-import { isWithinOpenHours } from "@/lib/venue";
+import { generateReservationCode, computeEndTime, isWithinTierHours } from "@/lib/pricing";
 import { useLang } from "@/lib/i18n";
 import { supabase } from "@/lib/supabaseClient";
 import { isTauri } from "@tauri-apps/api/core";
@@ -68,8 +67,9 @@ export default function BookingForm({ station, tiers, settings, user, onClose, o
       setError(t("bk.qtyMin") || "Quantity must be at least 1.");
       return;
     }
-    if (settings?.hours && !isWithinOpenHours(startTime, "10:00", "03:00")) {
-      // Simplified open-hours check; adjust as needed
+    if (!isWithinTierHours(startTime, selectedTier.start_time, selectedTier.end_time)) {
+      setError(`This pricing option is available for start times between ${selectedTier.start_time} and ${selectedTier.end_time}.`);
+      return;
     }
     setSubmitting(true);
     try {
@@ -201,6 +201,9 @@ export default function BookingForm({ station, tiers, settings, user, onClose, o
                   onChange={(e) => setStartTime(e.target.value)}
                   className="w-full bg-transparent text-sm text-white outline-none [color-scheme:dark]"
                 />
+                {selectedTier?.start_time && selectedTier?.end_time && (
+                  <p className="mt-1 text-[10px] text-blue-300/80">Available for this option: {selectedTier.start_time} – {selectedTier.end_time}</p>
+                )}
               </Field>
             </div>
 
@@ -260,6 +263,13 @@ export default function BookingForm({ station, tiers, settings, user, onClose, o
                     {selectedTier.price} × {quantity}
                   </span>
                 </div>
+              </div>
+            )}
+
+            {selectedTier && startTime && (
+              <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 px-4 py-2.5 text-sm text-blue-200">
+                Session end time: <span className="font-semibold">{computeEndTime(startTime, selectedTier.duration_minutes, quantity) || "—"}</span>
+                <span className="ml-2 text-xs text-blue-200/60">({selectedTier.duration_minutes || 60} min × {quantity})</span>
               </div>
             )}
 
