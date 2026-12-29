@@ -17,28 +17,64 @@ export const AuthProvider = ({ children }) => {
       setIsAuthenticated(false);
       return;
     }
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role')
-      .eq('id', authUser.id)
-      .single();
 
-    setUser({ ...authUser, role: profile?.role || 'customer' });
+    // A temporary profile-query/network failure must not leave the whole app
+    // stuck on a blank page during a direct dashboard refresh.
+    let role = authUser.user_metadata?.role || "customer";
+    try {
+      const { data: profile, error } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", authUser.id)
+        .maybeSingle();
+
+      if (!error && profile?.role) role = profile.role;
+      else if (error) console.error("[NEXUS AUTH] Profile lookup failed:", error);
+    } catch (error) {
+      console.error("[NEXUS AUTH] Profile lookup failed:", error);
+    }
+
+    setUser({ ...authUser, role });
     setIsAuthenticated(true);
   };
 
   useEffect(() => {
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      await loadProfile(session?.user || null);
+    let active = true;
+
+    const finishInitialCheck = () => {
+      if (!active) return;
       setIsLoadingAuth(false);
       setAuthChecked(true);
+    };
+
+    // Subscribe before reading the persisted session so auth changes during
+    // startup are not missed. Both paths are guarded and always release the
+    // protected-route loading state.
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      Promise.resolve(loadProfile(session?.user || null))
+        .catch((error) => console.error("[NEXUS AUTH] Session restore failed:", error))
+        .finally(finishInitialCheck);
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      await loadProfile(session?.user || null);
-    });
+    supabase.auth.getSession()
+      .then(async ({ data: { session }, error }) => {
+        if (error) throw error;
+        if (active) await loadProfile(session?.user || null);
+      })
+      .catch((error) => {
+        console.error("[NEXUS AUTH] Could not restore session:", error);
+        if (active) {
+          setUser(null);
+          setIsAuthenticated(false);
+        }
+      })
+      .finally(finishInitialCheck);
 
-    return () => listener.subscription.unsubscribe();
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
   const signUp = async (email, password) => {
