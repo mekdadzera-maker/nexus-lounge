@@ -272,18 +272,18 @@ function ClearModal({ booking, stationName, onClose, onSave, onClear }) {
   };
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
-      <div className="w-full max-w-lg rounded-3xl border border-white/10 bg-[#101012] p-6 sm:p-8" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-6 text-center">
-          <Trash2 className="mx-auto h-10 w-10 text-amber-300" />
-          <p className="mt-4 text-2xl font-bold text-white">{booking.full_name}</p>
-          <p className="mt-1 text-lg text-white/60">{stationName}</p>
+      <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#101012] p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-4 text-center">
+          <Trash2 className="mx-auto h-8 w-8 text-amber-300" />
+          <p className="mt-3 text-lg font-bold text-white">{booking.full_name}</p>
+          <p className="mt-1 text-sm text-white/60">{stationName}</p>
         </div>
-        <div className="space-y-3">
-          <label className="block rounded-2xl border border-white/10 bg-white/5 p-4">
-            <span className="mb-3 block text-sm font-semibold uppercase tracking-wide text-white/45">Start time</span>
+        <div className="space-y-2.5">
+          <label className="block rounded-xl border border-white/10 bg-white/5 p-3">
+            <span className="mb-2 block text-xs font-semibold uppercase tracking-wide text-white/45">Start time</span>
             <span className="flex items-center justify-between gap-3">
-              <input type="time" value={startTime} onChange={(e) => { setStartTime(e.target.value); setError(""); }} className="w-full bg-transparent text-2xl font-bold text-white outline-none [color-scheme:dark]" />
-              <Clock className="h-7 w-7 shrink-0 text-white" />
+              <input type="time" value={startTime} onChange={(e) => { setStartTime(e.target.value); setError(""); }} className="w-full bg-transparent text-lg font-bold text-white outline-none [color-scheme:dark]" />
+              <Clock className="h-5 w-5 shrink-0 text-white" />
             </span>
           </label>
           <label className="block rounded-2xl border border-white/10 bg-white/5 p-4">
@@ -293,18 +293,18 @@ function ClearModal({ booking, stationName, onClose, onSave, onClear }) {
               <Clock className="h-7 w-7 shrink-0 text-white" />
             </span>
           </label>
-          <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-4 text-lg text-white/70">
+          <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-sm text-white/70">
             Game duration: <span className="font-bold text-white">{durationLabel}</span>
           </div>
           {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
         </div>
-        <div className="mt-6 grid grid-cols-2 gap-3">
-          <button onClick={onClose} disabled={saving} className="rounded-2xl border border-white/10 bg-white/5 py-4 text-base font-semibold text-white/70 hover:bg-white/10 disabled:opacity-50">{t("admin.cancel")}</button>
-          <button onClick={save} disabled={saving} className="rounded-2xl bg-emerald-500 py-4 text-base font-bold text-white hover:bg-emerald-400 disabled:opacity-50">
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <button onClick={onClose} disabled={saving} className="rounded-xl border border-white/10 bg-white/5 py-3 text-sm font-semibold text-white/70 hover:bg-white/10 disabled:opacity-50">{t("admin.cancel")}</button>
+          <button onClick={save} disabled={saving} className="rounded-xl bg-emerald-500 py-3 text-sm font-bold text-white hover:bg-emerald-400 disabled:opacity-50">
             {saving ? <Loader2 className="mx-auto h-5 w-5 animate-spin" /> : "Save changes"}
           </button>
         </div>
-        <button onClick={onClear} disabled={saving} className="mt-3 w-full rounded-2xl bg-red-500/15 py-4 text-base font-bold text-rose-300 hover:bg-red-500/25 disabled:opacity-50">Clear booking</button>
+        <button onClick={onClear} disabled={saving} className="mt-2 w-full rounded-xl bg-red-500/15 py-3 text-sm font-bold text-rose-300 hover:bg-red-500/25 disabled:opacity-50">Clear booking</button>
       </div>
     </div>
   );
