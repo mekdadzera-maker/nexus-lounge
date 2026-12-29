@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { CalendarRange, Plus, Loader2, X, Trash2, WifiOff } from "lucide-react";
+import { CalendarRange, Plus, Loader2, X, Trash2, WifiOff, Clock } from "lucide-react";
 import { tiersForStation, computeEndTime, isWithinTierHours } from "@/lib/pricing";
 import { supabase } from "@/lib/supabaseClient";
 import { useLang } from "@/lib/i18n";
