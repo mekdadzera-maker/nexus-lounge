@@ -234,14 +234,18 @@ function WalkinModal({ data, tiers, date, onClose, onCreated }) {
 
 function ClearModal({ booking, stationName, onClose, onClear }) {
   const { t } = useLang();
-  const startMinutes = toMin(booking.start_time);
-  let endMinutes = booking.end_time ? toMin(booking.end_time) : startMinutes + DEFAULT_BLOCK_MIN * (booking.quantity || 1);
-  if (endMinutes <= startMinutes) endMinutes += 1440;
-  const endTime = booking.end_time || fromMin(endMinutes);
-  const durationMinutes = endMinutes - startMinutes;
-  const durationLabel = durationMinutes >= 60
-    ? `${Math.floor(durationMinutes / 60)} hr${durationMinutes % 60 ? ` ${durationMinutes % 60} min` : ""}`
-    : `${durationMinutes} min`;
+  const startTime = (booking.start_time || "").slice(0, 5);
+  const endTime = (booking.end_time || "").slice(0, 5);
+  const toMinutes = (value) => {
+    if (!value || !/^\\d{2}:\\d{2}$/.test(value)) return null;
+    const [hours, minutes] = value.split(":").map(Number);
+    return hours * 60 + minutes;
+  };
+  const startMinutes = toMinutes(startTime);
+  let endMinutes = toMinutes(endTime);
+  if (startMinutes !== null && endMinutes !== null && endMinutes <= startMinutes) endMinutes += 1440;
+  const durationMinutes = startMinutes !== null && endMinutes !== null ? endMinutes - startMinutes : null;
+  const durationLabel = durationMinutes !== null ? `${Math.floor(durationMinutes / 60)}h ${durationMinutes % 60}m` : "—";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
@@ -252,14 +256,17 @@ function ClearModal({ booking, stationName, onClose, onClear }) {
         <div className="mt-4 grid grid-cols-2 gap-2 text-start">
           <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
             <p className="text-[10px] uppercase tracking-wider text-white/40">{t("adm.sc.startTime")}</p>
-            <p className="text-sm font-semibold text-white">{booking.start_time}</p>
+            <p className="text-sm font-semibold text-white">{startTime || "—"}</p>
           </div>
           <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
-            <p className="text-[10px] uppercase tracking-wider text-white/40">{t("admin.end")}</p>
-            <p className="text-sm font-semibold text-white">{endTime}</p>
+            <p className="text-[10px] uppercase tracking-wider text-white/40">End time</p>
+            <p className="text-sm font-semibold text-white">{endTime || "—"}</p>
+          </div>
+          <div className="col-span-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
+            <p className="text-[10px] uppercase tracking-wider text-white/40">Session duration</p>
+            <p className="text-sm font-semibold text-white">{durationLabel}</p>
           </div>
         </div>
-        <p className="mt-2 text-xs text-white/50">Duration: {durationLabel}</p>
         <div className="mt-5 flex gap-2">
           <button onClick={onClose} className="flex-1 rounded-xl border border-white/10 bg-white/5 py-2.5 text-sm font-medium text-white/70 hover:bg-white/10">{t("admin.cancel")}</button>
           <button onClick={onClear} className="flex-1 rounded-xl bg-red-500 py-2.5 text-sm font-semibold text-white hover:bg-red-400">{t("adm.sc.clear")}</button>
