@@ -1,5 +1,6 @@
 import Database from "@tauri-apps/plugin-sql";
 import { supabase } from "@/lib/supabaseClient";
+import { isTauri } from "@tauri-apps/api/core";
 
 let dbPromise;
 let syncRunning = false;
@@ -29,6 +30,8 @@ async function setMeta(db, key, value) {
 }
 
 export async function pullFromCloud() {
+  // The web dashboard reads and writes Supabase directly; SQLite sync is Tauri-only.
+  if (!isTauri()) return;
   const { data: { session }, error: sessionError } =
     await supabase.auth.getSession();
 
@@ -154,7 +157,7 @@ if (
   }
 }
 export async function pushToCloud() {
-  if (syncRunning) return;
+  if (!isTauri() || syncRunning) return;
 
   const { data: { session }, error: sessionError } =
     await supabase.auth.getSession();
@@ -376,6 +379,11 @@ export async function pushToCloud() {
 }
 
 export async function createLocalBooking(booking) {
+  if (!isTauri()) {
+    const { data, error } = await supabase.from("bookings").insert(booking).select("id").single();
+    if (error) throw error;
+    return data.id;
+  }
   const db = await getDB();
   const id = booking.id || crypto.randomUUID();
 
@@ -398,6 +406,11 @@ export async function createLocalBooking(booking) {
 }
 
 export async function deleteLocalBooking(id) {
+  if (!isTauri()) {
+    const { error } = await supabase.from("bookings").delete().eq("id", id);
+    if (error) throw error;
+    return;
+  }
   const db = await getDB();
   const pending = await getMeta(db, "pending_deletes", []);
 
@@ -411,6 +424,11 @@ export async function deleteLocalBooking(id) {
 }
 
 export async function updateLocalStationStatus(id, status) {
+  if (!isTauri()) {
+    const { error } = await supabase.from("stations").update({ status }).eq("id", id);
+    if (error) throw error;
+    return;
+  }
   const db = await getDB();
   await db.execute(
     "UPDATE stations SET status = ?, dirty = 1 WHERE id = ?",
@@ -420,6 +438,11 @@ export async function updateLocalStationStatus(id, status) {
 }
 
 export async function getLocalBookingsByDate(date) {
+  if (!isTauri()) {
+    const { data, error } = await supabase.from("bookings").select("*").eq("booking_date", date).order("start_time");
+    if (error) throw error;
+    return data || [];
+  }
   const db = await getDB();
   return db.select(
     "SELECT * FROM bookings WHERE booking_date = ? ORDER BY start_time",
@@ -428,15 +451,30 @@ export async function getLocalBookingsByDate(date) {
 }
 
 export async function getLocalStations() {
+  if (!isTauri()) {
+    const { data, error } = await supabase.from("stations").select("*").order("id");
+    if (error) throw error;
+    return data || [];
+  }
   const db = await getDB();
   return db.select("SELECT * FROM stations");
 }
 
 export async function getLocalPricingTiers() {
+  if (!isTauri()) {
+    const { data, error } = await supabase.from("pricing_tiers").select("*").order("id");
+    if (error) throw error;
+    return data || [];
+  }
   const db = await getDB();
   return db.select("SELECT * FROM pricing_tiers");
 }
 export async function createLocalStation(station) {
+  if (!isTauri()) {
+    const { error } = await supabase.from("stations").insert(station);
+    if (error) throw error;
+    return;
+  }
   const db = await getDB();
   await db.execute(
     `INSERT INTO stations
@@ -457,6 +495,12 @@ export async function createLocalStation(station) {
 }
 
 export async function updateLocalStation(station) {
+  if (!isTauri()) {
+    const { id, ...changes } = station;
+    const { error } = await supabase.from("stations").update(changes).eq("id", id);
+    if (error) throw error;
+    return;
+  }
   const db = await getDB();
   await db.execute(
     `UPDATE stations SET name=?, category=?, level=?, description=?,
@@ -476,6 +520,11 @@ export async function updateLocalStation(station) {
 }
 
 export async function deleteLocalStation(id) {
+  if (!isTauri()) {
+    const { error } = await supabase.from("stations").delete().eq("id", id);
+    if (error) throw error;
+    return;
+  }
   const db = await getDB();
   const key = String(id);
   const pending = await getMeta(db, "pending_station_deletes", []);
@@ -494,6 +543,18 @@ export async function deleteLocalStation(id) {
 }
 
 export async function getLocalVenueSettings() {
+  if (!isTauri()) {
+    const { data, error } = await supabase.from("venue_settings").select("*").order("id").limit(1).maybeSingle();
+    if (error) throw error;
+    if (data) return data;
+    // Older production databases may not yet contain the singleton venue row.
+    const { data: created, error: createError } = await supabase.from("venue_settings").insert({
+      name: "NEXUS Lounge", opening_time: "10:00", closing_time: "03:00",
+      display_closing_string: "3 AM", current_rating: 5, alarm_sound_url: "chime"
+    }).select("*").single();
+    if (createError) throw createError;
+    return created;
+  }
   const db = await getDB();
   const rows = await db.select(
     "SELECT * FROM venue_settings ORDER BY id LIMIT 1"
@@ -502,6 +563,12 @@ export async function getLocalVenueSettings() {
 }
 
 export async function updateLocalVenueSettings(settings) {
+  if (!isTauri()) {
+    const { id, ...changes } = settings;
+    const { error } = await supabase.from("venue_settings").update(changes).eq("id", id);
+    if (error) throw error;
+    return;
+  }
   const db = await getDB();
 
   await db.execute(
@@ -527,6 +594,14 @@ export async function updateLocalVenueSettings(settings) {
 }
 
 export async function createLocalPricingTier(tier) {
+  if (!isTauri()) {
+    const { error } = await supabase.from("pricing_tiers").insert({
+      ...tier, price: Number(tier.price) || 0, duration_minutes: tier.duration_minutes || 60,
+      start_time: tier.start_time || null, end_time: tier.end_time || null
+    });
+    if (error) throw error;
+    return;
+  }
   const db = await getDB();
 
   await db.execute(
@@ -548,6 +623,15 @@ export async function createLocalPricingTier(tier) {
 }
 
 export async function updateLocalPricingTier(tier) {
+  if (!isTauri()) {
+    const { id, ...changes } = tier;
+    const { error } = await supabase.from("pricing_tiers").update({
+      ...changes, price: Number(changes.price) || 0,
+      start_time: changes.start_time || null, end_time: changes.end_time || null
+    }).eq("id", id);
+    if (error) throw error;
+    return;
+  }
   const db = await getDB();
 
   await db.execute(
@@ -567,6 +651,11 @@ export async function updateLocalPricingTier(tier) {
 }
 
 export async function deleteLocalPricingTier(id) {
+  if (!isTauri()) {
+    const { error } = await supabase.from("pricing_tiers").delete().eq("id", id);
+    if (error) throw error;
+    return;
+  }
   const db = await getDB();
   const key = String(id);
   const pending = await getMeta(
